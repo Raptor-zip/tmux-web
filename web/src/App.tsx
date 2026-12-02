@@ -21,7 +21,7 @@ import { quotePath } from './attachments';
 import { Sidebar, confirmCleanUp, isClosable, type GroupBy, type TreeDropTarget } from './components/Sidebar';
 import { tabMenuItems, screenMenuItems, NEW_MENU } from './menus';
 import { buildMenu, paletteCommands, type AppContext, type CommandContext, type CreateContext, type ListContext, type DesktopContext, type PanelContext, type ScreenContext, type SelectionContext, type TabContext } from './commands';
-import { nextInputBar, useAltKeys, useConnectionMode, useFontSize, useInputBar, useLineHeight, useStatusLine } from './shared-setting';
+import { nextInputBar, useAltKeys, useConnectionMode, useFontSize, useInputBar, useLineHeight, useSharedSetting, useStatusLine } from './shared-setting';
 import { requestInstall, takeInstallHint, useInstallState } from './pwa';
 import { Dialog, type DialogSpec } from './components/Dialog';
 import { SplitView, tabPayload, type DragPayload, type DropTarget } from './components/SplitView';
@@ -243,9 +243,9 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   }, [active, setFontSize]);
   // 狭い画面ではサイドバーが全面を覆ってしまうので、最初は畳んでおく
   const isNarrow = () => window.matchMedia('(max-width: 760px)').matches;
-  // 開閉は覚えておく。VS Code と同じで、閉じたまま開き直せるほうが自然
+  // 一覧の開閉はワークスペース間で共有し、ブラウザに保存する
   const [sidebarWidth, setSidebarWidth] = usePersisted('tw.sidebarWidth', 260);
-  const [sidebarOpen, setSidebarOpen] = usePersisted('tw.sidebar', !isNarrow());
+  const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !isNarrow());
   const pendingWindows = useRef<Set<string>>(new Set());
   const pendingSessions = useRef<Set<string>>(new Set());
   const [projectMode, setProjectMode] = useState<'new' | 'existing' | null>(null);

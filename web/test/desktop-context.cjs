@@ -28,6 +28,16 @@ module.exports = async function checkDesktopContext(page, { scene, out, screensh
   const first = page.locator('.desktop-tab').first();
   const second = page.locator('.desktop-tab').nth(1);
   const activeId = await second.getAttribute('data-desktop-id');
+  if (!scene.touch) {
+    const sidebarToggle = bar.getByRole('button', { name: '一覧', exact: true });
+    await sidebarToggle.click();
+    await first.click();
+    assert.equal(await sidebarToggle.getAttribute('aria-pressed'), 'true', 'the previous workspace shares the open sidebar');
+    await sidebarToggle.click();
+    await second.click();
+    assert.equal(await sidebarToggle.getAttribute('aria-pressed'), 'false', 'the other workspace shares the closed sidebar');
+    assert.equal(await page.evaluate(() => localStorage.getItem('tw.sidebar')), 'false');
+  }
   await first.scrollIntoViewIfNeeded();
   await page.waitForTimeout(120); // Settle the scroll before starting a hold.
   let cdp;
