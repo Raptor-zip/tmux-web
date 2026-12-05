@@ -812,7 +812,8 @@ tmux-resurrect と tmux-continuum を使う（TPM は使わず `~/.tmux/plugins/
 systemd があれば PC 起動時に tmux サーバも起動し、サービス停止時にも保存する。
 保存先は `~/.local/share/tmux/resurrect/`。
 
-復元するのはセッション・ウィンドウ・ペイン構成、作業ディレクトリ、画面内容など。
+セッション・ウィンドウ・ペイン構成と作業ディレクトリを復元する。
+復元したペインは通常のシェル起動設定で開き、画面内容やスクロールバックは再表示しない。
 実行中のプロセスのメモリ状態や、エージェントの会話をそのまま再開する機能ではない。
 
 クローンした端末で有効にするには:
@@ -840,7 +841,7 @@ systemd があれば PC 起動時に tmux サーバも起動し、サービス�
 
 ```tmux
 set -g @resurrect-dir '~/.local/share/tmux/resurrect'
-set -g @resurrect-capture-pane-contents 'on'
+set -g @resurrect-capture-pane-contents 'off'
 set -g @continuum-save-interval '@@SAVE_INTERVAL@@'
 set -g @continuum-restore 'on'
 set -g @resurrect-hook-post-save-all 'claude-sessions --save >/dev/null 2>&1; @@REPO_DIR@@/scripts/resurrect-strip-mirrors.sh >/dev/null 2>&1; @@REPO_DIR@@/scripts/resurrect-strip-idle.sh >/dev/null 2>&1 || true'
