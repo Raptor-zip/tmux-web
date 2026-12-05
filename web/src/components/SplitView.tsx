@@ -105,6 +105,9 @@ interface Props {
   registerTerm(leafId: string, handle: TabHandle | null): void;
 }
 
+// 分割境界をドラッグしたとき、候補位置へ吸着し始めるカーソルとの距離（CSS px）。
+const SNAP_DISTANCE_PX = 32;
+
 const pct = (r: Rect) => ({
   left: `${r.left}%`,
   top: `${r.top}%`,
@@ -305,9 +308,9 @@ export function SplitView({
         if (size <= 0) return;
         const rawRatio = (ratio - origin) / size;
         const length = (split.dir === 'row' ? box.width : box.height) * size / 100;
-        // 画面サイズに関係なく、境界から12 CSS px以内で最も近い候補に吸着する。
+        // 画面サイズに関係なく、境界から SNAP_DISTANCE_PX 以内で最も近い候補に吸着する。
         let nextRatio = rawRatio;
-        let nearest = 12;
+        let nearest = SNAP_DISTANCE_PX;
         for (const snap of split.snapRatios) {
           const distance = Math.abs(snap - rawRatio) * length;
           if (distance <= nearest) {
