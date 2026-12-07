@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
  * 縦持ちは幅 760px 以下、横持ちは高さ 480px 以下のタッチ端末。
  * responsive.css の .desktop-shell.phone* はこのクラスを見て切り替わる（Desktops.tsx が付ける）。
  */
-export const PHONE_QUERY = '(max-width: 760px), (max-height: 480px) and (pointer: coarse)';
+export const NARROW_QUERY = '(max-width: 760px)';
+export const PHONE_QUERY = `${NARROW_QUERY}, (max-height: 480px) and (pointer: coarse)`;
 /** スマホ横：見出し 36px・入力行 40px */
 export const PHONE_LANDSCAPE_QUERY = '(max-height: 480px) and (pointer: coarse), (max-height: 480px) and (max-width: 760px)';
 

@@ -13,8 +13,8 @@ import { useWorkspaceStatus, useWorkspaceValue, workspaceStore } from './workspa
 import { newId } from './layout';
 import { useTmuxState } from './api';
 import { Dialog, type DialogSpec } from './components/Dialog';
-import { useAltKeys, useLandscapeHideHeader, usePhoneTabs } from './shared-setting';
-import { PHONE_LANDSCAPE_QUERY, PHONE_QUERY, useMedia } from './phone';
+import { useAltKeys, useLandscapeHideHeader, usePhoneTabs, useSharedSetting } from './shared-setting';
+import { matches, NARROW_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, useMedia } from './phone';
 import { useLongPress } from './hooks/useLongPress';
 import { ConnectionStatus, connectionLabel, connectionSummary } from './components/ConnectionStatus';
 import { Devices } from './components/Devices';
@@ -59,6 +59,8 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const phone = useMedia(PHONE_QUERY);
+  // 一覧の開閉はこのブラウザに保存し、全ワークスペースで同じ値を使う。
+  const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !matches(NARROW_QUERY));
   const landscape = useMedia(PHONE_LANDSCAPE_QUERY) && phone;
   const [phoneTabs] = usePhoneTabs();
   const [hideHeaderSetting] = useLandscapeHideHeader();
@@ -282,6 +284,7 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
       {state.items.map(desktop => <section id={`desktop-panel-${desktop.id}`} key={desktop.id} className="desktop-panel" role="tabpanel"
         aria-labelledby={`desktop-tab-${desktop.id}`} hidden={desktop.id !== state.activeId}>
         {(visited.has(desktop.id) || desktop.id === state.activeId) && <App workspaceId={desktop.id} workspaceName={desktop.name} active={desktop.id === state.activeId} connection={connection} desktopLayouts={desktopLayouts.current} onDesktopDrag={startDesktopDrag} desktopTargets={state.items} onMoveDesktopTab={moveDesktopTab}
+          sidebarOpen={sidebarOpen} setSidebarOpen={setSidebarOpen}
           barSlots={desktop.id === state.activeId ? { leading: leadSlot, status: statusSlot, trailing: trailSlot, phone: phoneHead ? phoneSlot : null, phoneEnd: phoneHead ? phoneEndSlot : null, dock: phoneHead && !landscape ? dockSlot : null } : undefined}
           phone={desktop.id === state.activeId && phoneHead ? {
             workspaces: state.items, activeWorkspace: state.activeId, selectWorkspace: select,

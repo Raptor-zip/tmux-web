@@ -1609,7 +1609,7 @@ button:focus-visible, select:focus-visible, .tab:focus-visible { outline: 2px so
 .shortcuts-table td:last-child { text-align: right; white-space: nowrap; }
 .shortcuts-table tr.off { opacity: .5; }
 @media (max-width: 760px) {
-  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: #0008; border: 0; }
+  .sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 39; background: #0008; border: 0; }
   .tabstrip { height: 48px; }
   .tab { min-width: 144px; max-width: 180px; padding-left: 8px; }
   .tab-close { width: 44px; height: 44px; min-width: 44px; opacity: 1; }

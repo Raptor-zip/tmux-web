@@ -21,7 +21,7 @@ import { quotePath } from './attachments';
 import { Sidebar, confirmCleanUp, isClosable, type GroupBy, type TreeDropTarget } from './components/Sidebar';
 import { tabMenuItems, screenMenuItems, NEW_MENU } from './menus';
 import { buildMenu, paletteCommands, type AppContext, type CommandContext, type CreateContext, type ListContext, type DesktopContext, type PanelContext, type ScreenContext, type SelectionContext, type TabContext } from './commands';
-import { nextInputBar, useAltKeys, useConnectionMode, useFontSize, useInputBar, useLineHeight, useSharedSetting, useStatusLine } from './shared-setting';
+import { nextInputBar, useAltKeys, useConnectionMode, useFontSize, useInputBar, useLineHeight, useStatusLine } from './shared-setting';
 import { requestInstall, takeInstallHint, useInstallState } from './pwa';
 import { Dialog, type DialogSpec } from './components/Dialog';
 import { SplitView, tabPayload, type DragPayload, type DropTarget } from './components/SplitView';
@@ -75,6 +75,7 @@ import {
 } from './layout';
 import { buildWindowViews, paneCommand, type WindowView } from './windows';
 import { nextWaiting, STATUS_ORDER } from './status';
+import { matches, NARROW_QUERY } from './phone';
 import type { Pane, TmuxWindow } from './types';
 
 interface Toast {
@@ -158,8 +159,10 @@ export interface PhoneHead {
   openConnection(): void;
 }
 
-export default function App({ workspaceId, workspaceName, active, connection, desktopLayouts, onDesktopDrag, desktopTargets, onMoveDesktopTab, barSlots, onOpenSettings, workspace, phone }: {
+export default function App({ workspaceId, workspaceName, active, connection, desktopLayouts, onDesktopDrag, desktopTargets, onMoveDesktopTab, barSlots, onOpenSettings, workspace, phone, sidebarOpen, setSidebarOpen }: {
   workspaceId: string; workspaceName: string; active: boolean; connection: ReturnType<typeof useTmuxState>;
+  sidebarOpen: boolean;
+  setSidebarOpen: React.Dispatch<React.SetStateAction<boolean>>;
   barSlots?: BarSlots;
   /** スマホの見出し 1 行（タブ列を出さない設定のとき） */
   phone?: PhoneHead;
@@ -241,11 +244,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
     window.addEventListener('wheel', onWheel, { capture: true, passive: false });
     return () => window.removeEventListener('wheel', onWheel, true);
   }, [active, setFontSize]);
-  // 狭い画面ではサイドバーが全面を覆ってしまうので、最初は畳んでおく
-  const isNarrow = () => window.matchMedia('(max-width: 760px)').matches;
-  // 一覧の開閉はワークスペース間で共有し、ブラウザに保存する
   const [sidebarWidth, setSidebarWidth] = usePersisted('tw.sidebarWidth', 260);
-  const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !isNarrow());
   const pendingWindows = useRef<Set<string>>(new Set());
   const pendingSessions = useRef<Set<string>>(new Set());
   const [projectMode, setProjectMode] = useState<'new' | 'existing' | null>(null);
@@ -705,7 +704,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const openTab = useCallback(
     (sessionId: string, windowId: string | null, leafId?: string | null) => {
       const tree = layoutRef.current;
-      if (isNarrow()) setSidebarOpen(false);
+      if (matches(NARROW_QUERY)) setSidebarOpen(false);
       if (!tree) {
         const leaf = makeLeaf(makeTab(sessionId, windowId));
         setLayout(leaf);
@@ -734,7 +733,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const openScreen = useCallback(
     (deviceId: string, leafId?: string | null) => {
       const tree = layoutRef.current;
-      if (isNarrow()) setSidebarOpen(false);
+      if (matches(NARROW_QUERY)) setSidebarOpen(false);
       if (!tree) {
         const leaf = makeLeaf(makeScreenTab(deviceId));
         setLayout(leaf);
@@ -1452,7 +1451,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const openWindowSide = (win: TmuxWindow, side: 'right' | 'bottom') => {
     const tree = layoutRef.current;
     const leaf = tree ? anchorLeaf(tree) : null;
-    if (isNarrow()) setSidebarOpen(false);
+    if (matches(NARROW_QUERY)) setSidebarOpen(false);
     if (!leaf) { openWindow(win); return; }
     onDrop({ kind: 'split', leafId: leaf.id, side }, { kind: 'window', sessionId: win.sessionId, windowId: win.id, label: win.name });
   };

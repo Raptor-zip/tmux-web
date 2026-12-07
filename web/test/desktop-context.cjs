@@ -20,24 +20,27 @@ module.exports = async function checkDesktopContext(page, { scene, out, screensh
   }
   // ワークスペースバー：タブごとの × とモニタアイコンは無い。追加は ⊞『新しいワークスペース』
   const bar = page.locator('.desktop-bar');
+  const sidebarToggle = bar.getByRole('button', { name: '一覧', exact: true });
+  const assertSidebar = async open => {
+    assert.equal(await sidebarToggle.getAttribute('aria-pressed'), String(open));
+    assert.equal(await page.locator('.desktop-panel:not([hidden]) .sidebar').isVisible(), open);
+  };
   assert.equal(await bar.getByRole('button', { name:'リモートデスクトップ', exact:true }).count(), 0, 'no monitor icon in the workspace bar');
   assert.equal(await page.getByRole('tablist',{name:'ワークスペース',exact:true}).count(), 1);
+  if (await sidebarToggle.getAttribute('aria-pressed') === 'false') await sidebarToggle.click();
   await bar.getByRole('button',{name:'新しいワークスペース',exact:true}).click();
+  await assertSidebar(true);
   assert.equal(await page.locator('.desktop-close').count(), 0, 'workspace tabs have no close button');
   assert.equal(await page.locator('.desktop-tab').nth(1).textContent(), '2ワークスペース 2', 'new workspaces get the default name ワークスペース N');
   const first = page.locator('.desktop-tab').first();
   const second = page.locator('.desktop-tab').nth(1);
   const activeId = await second.getAttribute('data-desktop-id');
-  if (!scene.touch) {
-    const sidebarToggle = bar.getByRole('button', { name: '一覧', exact: true });
-    await sidebarToggle.click();
-    await first.click();
-    assert.equal(await sidebarToggle.getAttribute('aria-pressed'), 'true', 'the previous workspace shares the open sidebar');
-    await sidebarToggle.click();
-    await second.click();
-    assert.equal(await sidebarToggle.getAttribute('aria-pressed'), 'false', 'the other workspace shares the closed sidebar');
-    assert.equal(await page.evaluate(() => localStorage.getItem('tw.sidebar')), 'false');
-  }
+  await first.click();
+  await assertSidebar(true);
+  await sidebarToggle.click();
+  await second.click();
+  await assertSidebar(false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('tw.sidebar')), 'false');
   await first.scrollIntoViewIfNeeded();
   await page.waitForTimeout(120); // Settle the scroll before starting a hold.
   let cdp;
