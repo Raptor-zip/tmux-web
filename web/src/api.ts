@@ -256,10 +256,11 @@ export const archiveFiles = async (pane: string, path: string, root: string, sig
   const result = await request<{ url: string }>(devicePath(device, '/api/files/archive'), { method: 'POST', body: JSON.stringify({ pane: unscoped(pane), path, root }), signal });
   return { url: devicePath(device, result.url) };
 };
-export interface Approval { id: string; cmd: string; cwd: string; detail: string; attempt: number; expiresAt: number }
-export const fetchApproval = (signal?: AbortSignal) => request<{ pending: Approval | null; secure: boolean }>('/api/approvals', { signal, cache: 'no-store' });
-export const answerApproval = (id: string, password: string) => request('/api/approvals/answer', { method: 'POST', body: JSON.stringify({ id, password }) });
-export const cancelApproval = (id: string) => request('/api/approvals/cancel', { method: 'POST', body: JSON.stringify({ id }) });
+/** sudo の承認要求。device は登録デバイスからの要求のときだけ付く（このPCの要求には無い）。 */
+export interface Approval { id: string; cmd: string; cwd: string; detail: string; attempt: number; expiresAt: number; device?: { id: string; name: string } }
+export const fetchApproval = (signal?: AbortSignal, device = 'local') => request<{ pending: Approval | null; secure: boolean }>(devicePath(device, '/api/approvals'), { signal, cache: 'no-store' });
+export const answerApproval = (id: string, password: string, device = 'local') => request(devicePath(device, '/api/approvals/answer'), { method: 'POST', body: JSON.stringify({ id, password }) });
+export const cancelApproval = (id: string, device = 'local') => request(devicePath(device, '/api/approvals/cancel'), { method: 'POST', body: JSON.stringify({ id }) });
 
 /** 貼り付けた画像をサーバーへ送り、端末に貼れるファイルパスを受け取る */
 export async function uploadPasteImage(scopedId: string, image: Blob) {

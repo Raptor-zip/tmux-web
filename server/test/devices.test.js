@@ -99,7 +99,7 @@ test('REST relay drops legacy tokens and browser identity, strips cookies, prese
   }
   const file = await api(prefix + '/files/content?ticket=signed', { headers: { range: 'bytes=1-3' } });
   assert.equal(file.status, 206); assert.equal(file.headers.get('content-range'), 'bytes 1-3/5'); assert.equal(await file.text(), 'bcd');
-  for (const route of ['/api/devices', '/api/approvals/answer', '/api/devices/evil/proxy/api/state']) assert.equal((await api(prefix + route)).status, 404);
+  for (const route of ['/api/devices', '/api/approvals/request', '/api/devices/evil/proxy/api/state']) assert.equal((await api(prefix + route)).status, 404);
 });
 
 test('WebSocket relay preserves queued terminal input and binary frames, then closes on removal', async t => {
@@ -118,4 +118,21 @@ test('offline upstream produces a bounded gateway error', async t => {
   await new Promise(resolve => upstream.close(resolve));
   const result = await api(`/api/devices/${id}/proxy/api/state`);
   assert.equal(result.status, 502); assert.match((await result.json()).error, /接続できません/);
+});
+
+test('sudo approvals relay to registered devices only over encrypted, same-origin requests', async t => {
+  const { api, id } = await fixture(t);
+  const prefix = `/api/devices/${id}/proxy/api/approvals`;
+  assert.equal((await (await api(prefix)).json()).url, '/api/approvals');
+  const answered = await (await api(prefix + '/answer', { method: 'POST', body: JSON.stringify({ id: 'x', password: 'dummy-test' }) })).json();
+  assert.equal(answered.url, '/api/approvals/answer');
+  assert.deepEqual(JSON.parse(answered.body), { id: 'x', password: 'dummy-test' });
+  assert.equal((await api(prefix + '/cancel', { method: 'POST', body: JSON.stringify({ id: 'x' }) })).status, 200);
+  assert.equal((await api(prefix + '/answer', { method: 'POST', headers: { 'Sec-Fetch-Site': 'cross-site' }, body: '{}' })).status, 403);
+  assert.equal((await api(prefix + '/answer', { method: 'POST', headers: { Origin: 'https://attacker.example' }, body: '{}' })).status, 403);
+  assert.equal((await api(prefix, { method: 'POST', body: '{}' })).status, 405);
+  assert.equal((await api(prefix + '/request', { method: 'POST', body: '{}' })).status, 404);
+  assert.equal((await api(prefix + '/wait')).status, 404);
+  const plain = await (await api('/api/devices', { method: 'POST', body: JSON.stringify({ name: 'Plain', url: 'http://plain.invalid:7654' }) })).json();
+  assert.equal((await api(`/api/devices/${plain.id}/proxy/api/approvals/answer`, { method: 'POST', body: JSON.stringify({ id: 'x', password: 'dummy-test' }) })).status, 403);
 });

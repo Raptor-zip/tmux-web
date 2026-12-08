@@ -1950,3 +1950,16 @@ button:focus-visible, select:focus-visible, .tab:focus-visible { outline: 2px so
 .activity-foot { margin: 0; font-size: 12px; color: var(--fg-dim); }
 .activity-now { position: absolute; left: -6px; right: 0; border-top: 2px solid var(--accent); z-index: 1; pointer-events: none; }
 .activity-now::before { content: ""; position: absolute; left: -2px; top: -4px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+
+/* sudo の承認待ち：処理されるまで画面上部に出し続ける帯。見落とさないよう脈打たせる。 */
+.approval-banner { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px;
+  max-width: min(960px, calc(100vw - 16px)); padding: 10px 14px; color: #1a1b26; background: #ffd23f; border: 3px solid #e0245e;
+  border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.5); animation: approval-pulse 1.2s ease-in-out infinite; font-size: 14px; }
+.approval-banner-icon { font-size: 22px; }
+.approval-banner-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.approval-banner-text code { font: 12px/1.4 var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.approval-banner-left { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.approval-banner .btn { white-space: nowrap; }
+@keyframes approval-pulse { 0%, 100% { box-shadow: 0 6px 24px rgba(0,0,0,.5), 0 0 0 0 rgba(247,118,142,.8); } 50% { box-shadow: 0 6px 24px rgba(0,0,0,.5), 0 0 0 10px rgba(247,118,142,0); } }
+@media (prefers-reduced-motion: reduce) { .approval-banner { animation: none; } }
+@media (max-width: 760px) { .approval-banner { top: auto; bottom: 72px; flex-wrap: wrap; } .approval-banner .btn { flex: 1 0 100%; min-height: 44px; } }

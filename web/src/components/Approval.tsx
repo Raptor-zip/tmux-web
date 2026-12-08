@@ -1,32 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { answerApproval, cancelApproval, fetchApproval, type Approval } from '../api';
+import type { Device } from '../devices';
 import { approvalNotificationPermission, syncApprovalNotification } from '../approval-notifications';
 import { Modal } from './Modal';
 
-export function useApproval(active = true) {
+/**
+ * このPCと、接続中の登録デバイスの sudo 承認待ちを集める。
+ * 同時に複数あるときは、このPCの要求を先に、次に期限の近いものを出す。
+ */
+export function useApproval(active = true, devices: Pick<Device, 'id' | 'name' | 'local' | 'connected'>[] = []) {
   const [pending, setPending] = useState<Approval | null>(null);
   const [secure, setSecure] = useState(false);
   const [revision, setRevision] = useState(0);
+  const remote = devices.filter(d => !d.local && d.connected).map(d => `${d.id}\n${d.name}`).join('\0');
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
+    const targets = [{ id: 'local', name: '' }, ...(remote ? remote.split('\0').map(item => { const [id, name] = item.split('\n'); return { id, name }; }) : [])];
+    const last = new Map<string, { pending: Approval | null; secure: boolean }>();
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      try {
-        if (!document.hidden || approvalNotificationPermission() === 'granted') {
-          const data = await fetchApproval(controller.signal);
-          if (!controller.signal.aborted) {
-            setPending(data.pending);
-            setSecure(data.secure);
-            void syncApprovalNotification(data.pending);
-          }
-        }
-      } catch { /* existing request remains visible until expiry or reconnection */ }
+      if (!document.hidden || approvalNotificationPermission() === 'granted') {
+        await Promise.all(targets.map(async target => {
+          try {
+            const data = await fetchApproval(controller.signal, target.id);
+            const found = data.pending && target.id !== 'local' ? { ...data.pending, device: target } : data.pending;
+            last.set(target.id, { pending: found, secure: data.secure });
+          } catch { /* existing request remains visible until expiry or reconnection */ }
+        }));
+        if (controller.signal.aborted) return;
+        const local = last.get('local');
+        const waiting = targets.map(t => last.get(t.id)).filter((r): r is { pending: Approval; secure: boolean } => !!r?.pending);
+        const first = waiting.find(r => !r.pending.device) ?? waiting.sort((a, b) => a.pending.expiresAt - b.pending.expiresAt)[0];
+        setPending(first?.pending ?? null);
+        // 別デバイスの要求は、ブラウザ→このPC と このPC→デバイス の両方が暗号化されているときだけ承認できる
+        setSecure(first ? (!first.pending.device ? first.secure : !!local?.secure && first.secure) : !!local?.secure);
+        void syncApprovalNotification(first?.pending ?? null);
+      }
       if (!controller.signal.aborted) timer = setTimeout(poll, 2500);
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [revision, active]);
+  }, [revision, active, remote]);
   const refresh = useCallback(() => setRevision(v => v + 1), []);
   return { pending, secure, refresh };
 }
@@ -49,23 +64,43 @@ export function ApprovalDialog({ pending, secure, onClose, onDone }: { pending: 
     if (lock.current || (approve && (!ready || !secure || !hasPassword || left === 0))) return;
     lock.current = true; setBusy(true); setError('');
     try {
-      if (approve) await answerApproval(pending.id, field.current?.value || '');
-      else await cancelApproval(pending.id);
+      if (approve) await answerApproval(pending.id, field.current?.value || '', pending.device?.id);
+      else await cancelApproval(pending.id, pending.device?.id);
       onDone();
     } catch (error) { setError((error as Error).message); }
     finally { if (field.current) field.current.value = ''; setHasPassword(false); setBusy(false); lock.current = false; }
   };
   return <Modal title="管理者権限での実行を確認" busy={busy} onClose={onClose} className="approval-dialog">
     <form className="approval-form" onSubmit={e => { e.preventDefault(); void perform(true); }}>
-      <p className="field-hint">端末から次のコマンドの実行が要求されています。</p>
+      <p className="field-hint">{pending.device ? <>デバイス「<strong>{pending.device.name}</strong>」の端末から、次のコマンドの実行が要求されています。</> : '端末から次のコマンドの実行が要求されています。'}</p>
       <pre className="approval-command">{pending.cmd}</pre>
       <p className="approval-directory">{pending.cwd}</p>
       {pending.detail && <details><summary>スクリプトの内容</summary><pre className="approval-detail">{pending.detail}</pre></details>}
       {pending.attempt > 1 && <p className="inline-error">パスワードを確認して、もう一度入力してください（{pending.attempt}回目）。</p>}
       {!secure && <p className="inline-error" role="alert">承認するにはHTTPSのURLで接続してください。</p>}
-      {left === 0 ? <p className="inline-error" role="alert">期限が切れました。端末からもう一度実行してください。</p> : <label className="project-field">このPCのパスワード<input ref={field} type="password" autoComplete="off" disabled={!secure || busy} onChange={e => setHasPassword(Boolean(e.target.value))} /></label>}
+      {left === 0 ? <p className="inline-error" role="alert">期限が切れました。端末からもう一度実行してください。</p> : <label className="project-field">{pending.device ? `「${pending.device.name}」のログインパスワード` : 'このPCのパスワード'}<input ref={field} type="password" autoComplete="off" disabled={!secure || busy} onChange={e => setHasPassword(Boolean(e.target.value))} /></label>}
       {error && <p className="inline-error" role="alert">{error}</p>}
       <footer className="app-modal-actions"><span className="field-hint">残り {left} 秒</span><button type="button" className="btn" disabled={busy} onClick={() => void perform(false)}>拒否する</button><button type="submit" className="btn primary" disabled={!ready || !secure || !hasPassword || busy || left === 0}>{busy ? '送信中…' : '承認して実行'}</button></footer>
     </form>
   </Modal>;
+}
+
+/**
+ * 承認待ちの間ずっと画面上部に出す帯。トーストや小さなチップだけだと見落とすため、
+ * 処理されるか期限が切れるまで消さない。押すと承認ダイアログを開く。
+ */
+export function ApprovalBanner({ pending, onOpen }: { pending: Approval; onOpen(): void }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(tick); }, []);
+  const left = Math.max(0, Math.ceil((pending.expiresAt - now) / 1000));
+  if (left === 0) return null;
+  return <div className="approval-banner" role="alert">
+    <span className="approval-banner-icon" aria-hidden="true">🔐</span>
+    <span className="approval-banner-text">
+      <strong>sudo の承認待ち{pending.device ? `（${pending.device.name}）` : ''}</strong>
+      <code>{pending.cmd}</code>
+    </span>
+    <span className="approval-banner-left">残り {left} 秒</span>
+    <button type="button" className="btn primary" onClick={onOpen}>内容を確認して承認</button>
+  </div>;
 }

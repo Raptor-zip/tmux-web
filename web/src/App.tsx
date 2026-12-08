@@ -4,7 +4,7 @@ import { Devices } from './components/Devices';
 import { DeviceStart } from './components/DeviceStart';
 import { deviceOf } from './devices';
 import { ProjectStart, ResumeConversation } from './components/ProjectStart';
-import { ApprovalDialog, useApproval } from './components/Approval';
+import { ApprovalBanner, ApprovalDialog, useApproval } from './components/Approval';
 import { isApprovalId } from './approval-notifications';
 import { RemoteControl } from './components/RemoteControl';
 import { ScreenViewer } from './components/ScreenViewer';
@@ -250,7 +250,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const [projectMode, setProjectMode] = useState<'new' | 'existing' | null>(null);
   /** 過去の会話を再開（Claude / Codex）のモーダル */
   const [resumeOpen, setResumeOpen] = useState(false);
-  const approval = useApproval(active);
+  const approval = useApproval(active, devices);
   const [approvalId, setApprovalId] = useState(startupApprovalId);
   const approvalOpen = approvalId !== null && approvalId === approval.pending?.id;
   const openApproval = () => setApprovalId(approval.pending?.id ?? null);
@@ -321,7 +321,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
     if (!active || !pending || announcedApprovalId === pending.id) return;
     announcedApprovalId = pending.id;
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text: `sudo の承認待ち：${pending.cmd}`, kind: 'warn', urgent: true, action: { label: '内容を確認', run: () => setApprovalId(pending.id) } }]);
+    setToasts((t) => [...t, { id, text: `sudo の承認待ち${pending.device ? `（${pending.device.name}）` : ''}：${pending.cmd}`, kind: 'warn', urgent: true, action: { label: '内容を確認', run: () => setApprovalId(pending.id) } }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
   }, [active, approval.pending]);
 
@@ -616,8 +616,9 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   useEffect(() => {
     const name = focusedScreen ? 'リモートデスクトップ' : activePane?.project?.name;
     if (!active) return;
-    document.title = [workspaceName, name, device?.name].filter(Boolean).join(' — ');
-  }, [active, workspaceName, activePane, focusedScreen, device?.name]);
+    // 承認待ちの間は、ブラウザのタブ名の先頭でも知らせる（別のタブを見ていても気付けるように）
+    document.title = (approval.pending ? '【sudo 承認待ち】' : '') + [workspaceName, name, device?.name].filter(Boolean).join(' — ');
+  }, [active, workspaceName, activePane, focusedScreen, device?.name, approval.pending]);
 
   /** 直前に見ていた順。切り替えパレットの並びに使う（ref だと並びが古いまま残る） */
   const [recent, setRecent] = useState<string[]>([]);
@@ -1684,7 +1685,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
             <Icon name={approval.pending ? 'warning' : 'diamond'} /><span className="bar-chip-text">要対応</span> {attentionCount}
           </button>}
         </span>
-        {approval.pending && <button className="bar-chip approval" title={`承認待ち：${approval.pending.cmd}`}
+        {approval.pending && <button className="bar-chip approval" title={`承認待ち${approval.pending.device ? `（${approval.pending.device.name}）` : ''}：${approval.pending.cmd}`}
           onClick={openApproval}>
           <Icon name="warning" /><span className="bar-chip-text">承認待ち</span> 1
         </button>}
@@ -1903,6 +1904,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
 
       {resumeOpen && <ResumeConversation deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} onClose={() => setResumeOpen(false)} onStarted={projectStarted} />}
       {projectMode && <ProjectStart deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} initialMode={projectMode} onClose={() => setProjectMode(null)} onStarted={projectStarted} />}
+      {active && approval.pending && !approvalOpen && <ApprovalBanner pending={approval.pending} onOpen={openApproval} />}
       {approvalOpen && approval.pending && <ApprovalDialog key={approval.pending.id} pending={approval.pending} secure={approval.secure}
         onClose={() => setApprovalId(null)} onDone={() => { setApprovalId(id => id === approvalId ? null : id); approval.refresh(); }} />}
       {remotePane && <RemoteControl pane={remotePane} onClose={() => setRemotePane(null)} />}

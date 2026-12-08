@@ -7,8 +7,10 @@ import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 import { WebSocket, WebSocketServer } from 'ws';
 import { createWebSocketForwarder } from './ws-flow.js';
+import { secureTransport } from './approvals.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
+const approvalApi = /^\/api\/approvals(?:\/(answer|cancel))?$/;
 const allowedApi = /^\/api\/(?:state|agents\/activity|action|capture|keys|paste-(?:file|image)|files(?:\/(?:open|upload|archive|folder|check))?|projects\/(?:recent|start)|claude\/remote-control|desktop\/(?:ping|status|clipboard)|screen\/(?:status|stream))$/;
 
 export function validateDevice(input) {
@@ -61,6 +63,21 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
     res.status(err.status || 502).json({ error: err.status ? err.message : 'デバイスに接続できません。接続先・起動状態を確認してください' });
   };
 
+  /** 登録デバイスの sudo 承認を中継してよいか。パスワードは
+   * ブラウザ→このPC と このPC→デバイス の両方が暗号化されている場合だけ送る。 */
+  function checkApprovalRelay(req, device, action) {
+    if (!action) { if (req.method !== 'GET') throw fail(405, 'この操作は中継できません'); return; }
+    if (req.method !== 'POST') throw fail(405, 'この操作は中継できません');
+    if ((req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')
+      || (req.headers.origin && req.headers.origin !== `http://${req.headers.host}` && req.headers.origin !== `https://${req.headers.host}`)) throw fail(403, '別サイトからの承認はできません');
+    if (action === 'answer') {
+      if (!secureTransport(req)) throw fail(403, 'HTTPSで接続してから承認してください');
+      const url = new URL(device.url);
+      const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+      if (url.protocol !== 'https:' && !loopback) throw fail(403, 'このデバイスはHTTPSのURLで登録したときだけ承認できます');
+    }
+  }
+
   function install(app) {
     app.get('/api/devices', (_req, res) => res.set('Cache-Control', 'no-store').json({ devices: publicList() }));
     app.post('/api/devices', (req, res) => {
@@ -93,8 +110,11 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
       try {
         const device = get(req.params.id);
         const relative = '/' + req.params[0];
-        if (!allowedApi.test(relative) && relative !== '/files/content') throw fail(404, 'この経路は中継できません');
-        // sudo パスワード・デバイス登録・多段中継は許可する経路に含めない。
+        const approval = approvalApi.exec(relative);
+        if (!approval && !allowedApi.test(relative) && relative !== '/files/content') throw fail(404, 'この経路は中継できません');
+        // デバイス登録・多段中継は許可する経路に含めない。sudo の承認は、
+        // 承認待ちの表示と、暗号化された経路での回答・拒否だけを中継する。
+        if (approval) checkApprovalRelay(req, device, approval[1]);
         const url = target(device, relative + new URL(req.originalUrl, 'http://localhost').search);
         const headers = {};
         for (const key of ['content-type', 'range', 'accept']) if (req.headers[key]) headers[key] = req.headers[key];

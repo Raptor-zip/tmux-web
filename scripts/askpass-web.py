@@ -25,6 +25,7 @@ import urllib.request
 
 BASE = os.environ.get("TMUX_WEB_URL", "http://127.0.0.1:7654").rstrip("/")
 TIMEOUT = 180  # tmux-web側の期限(150秒)より少しだけ長く待つ
+REJECTED = 3  # 拒否・期限切れ。PC のダイアログと同時に出している呼び出し元は、これで全体を取り消す
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -128,7 +129,7 @@ def main() -> int:
             secret = res.read(12289)
     except urllib.error.HTTPError:
         note("取り消されたか、期限切れです。")
-        return 1
+        return REJECTED
     except OSError:
         note("待っている間にtmux-webとの通信が切れました。")
         return 1

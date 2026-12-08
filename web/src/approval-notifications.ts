@@ -22,7 +22,8 @@ export async function syncApprovalNotification(pending: Approval | null) {
     const notices = await worker.getNotifications({ tag });
     if (id && pending && pending.expiresAt > Date.now()) {
       if (!notices.some(notice => notice.data?.id === id)) {
-        await worker.showNotification('sudo の承認待ち', {
+        await worker.showNotification(pending.device ? `sudo の承認待ち（${pending.device.name}）` : 'sudo の承認待ち', {
+          requireInteraction: true,
           body: 'tmux web を開いて実行内容を確認してください。',
           icon: '/icon-192.png',
           tag,

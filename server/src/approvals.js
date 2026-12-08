@@ -5,7 +5,7 @@ function localTransport(req) {
     && /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(req.headers.host || '')
     && !req.headers['x-forwarded-for'] && !req.headers['tailscale-user-login'];
 }
-const secureTransport = req => localTransport(req) || Boolean(req.socket.encrypted)
+export const secureTransport = req => localTransport(req) || Boolean(req.socket.encrypted)
   || (['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && req.headers['x-forwarded-proto'] === 'https');
 
 export function createApprovals({ ttl = 150000 } = {}) {
