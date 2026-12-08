@@ -18,6 +18,8 @@ sudo が呼ぶ  →  tmux-webに「いま何に sudo が要るか」を登録  �
 
 import json
 import os
+import pwd
+import socket
 import sys
 import urllib.error
 import urllib.parse
@@ -116,7 +118,8 @@ def main() -> int:
 
     note("")
     note("  tmux-webに sudo のパスワード要求を出しました。")
-    note("  スマホでtmux-webを開き、「sudo 承認待ち」の通知から承認してください。")
+    note("  tmux-web の「sudo の承認待ち」から承認してください。")
+    note(f"  入力するのは、ホスト {socket.gethostname()} のユーザー {pwd.getpwuid(os.getuid()).pw_name} のログインパスワードです。")
     if attempt > 1:
         note(f"  （{attempt} 回目。前回のパスワードは違っていました）")
     note("")

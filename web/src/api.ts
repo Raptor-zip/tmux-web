@@ -257,7 +257,12 @@ export const archiveFiles = async (pane: string, path: string, root: string, sig
   return { url: devicePath(device, result.url) };
 };
 /** sudo の承認要求。device は登録デバイスからの要求のときだけ付く（このPCの要求には無い）。 */
-export interface Approval { id: string; cmd: string; cwd: string; detail: string; attempt: number; expiresAt: number; device?: { id: string; name: string } }
+export interface Approval {
+  id: string; cmd: string; cwd: string; detail: string; attempt: number; expiresAt: number;
+  /** sudo を実行しているPCのホスト名と、パスワードを求められているユーザー（サーバーが自分で調べた値） */
+  host?: string; user?: string;
+  device?: { id: string; name: string; url?: string };
+}
 export const fetchApproval = (signal?: AbortSignal, device = 'local') => request<{ pending: Approval | null; secure: boolean }>(devicePath(device, '/api/approvals'), { signal, cache: 'no-store' });
 export const answerApproval = (id: string, password: string, device = 'local') => request(devicePath(device, '/api/approvals/answer'), { method: 'POST', body: JSON.stringify({ id, password }) });
 export const cancelApproval = (id: string, device = 'local') => request(devicePath(device, '/api/approvals/cancel'), { method: 'POST', body: JSON.stringify({ id }) });

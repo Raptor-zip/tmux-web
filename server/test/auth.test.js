@@ -12,18 +12,18 @@ const headers = { host: 'pc.test.ts.net:8443', 'tailscale-user-login': 'owner@ex
 const request = (changes = {}, address = '127.0.0.1') => ({ socket: { remoteAddress: address }, headers: { ...headers, ...changes } });
 
 test('Serve identity is required and only the owner or an explicit allowed user is admitted', () => {
-  const auth = createTailscaleAuth({ identity });
+  const auth = createTailscaleAuth({ peerUid: () => 0, identity });
   assert.equal(auth.authorize(request()).status, 200);
   assert.equal(auth.authorize(request({ 'tailscale-user-login': undefined })).status, 401);
   assert.equal(auth.authorize(request({ 'tailscale-user-login': 'stranger@example.com' })).status, 403);
   assert.equal(auth.authorize(request({ 'x-tmux-web-token': 'old-secret', 'tailscale-user-login': undefined })).status, 401);
-  const explicit = createTailscaleAuth({ identity, users: 'admin@example.com, second@example.com' });
+  const explicit = createTailscaleAuth({ peerUid: () => 0, identity, users: 'admin@example.com, second@example.com' });
   assert.equal(explicit.authorize(request()).status, 403);
   assert.equal(explicit.authorize(request({ 'tailscale-user-login': 'second@example.com' })).status, 200);
 });
 
 test('forged identity from non-loopback, wrong Host, missing HTTPS and cross-origin browser requests are refused', () => {
-  const auth = createTailscaleAuth({ identity });
+  const auth = createTailscaleAuth({ peerUid: () => 0, identity });
   for (const address of ['100.64.0.2', '192.168.1.10', '::ffff:192.168.1.10', '127.0.0.2']) assert.equal(auth.authorize(request({}, address)).status, 403);
   for (const changes of [{ host: 'evil.example' }, { 'x-forwarded-proto': undefined }, { origin: 'https://evil.example' }, { origin: 'null' }, { origin: 'https://pc.test.ts.net:8444' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }]) assert.equal(auth.authorize(request(changes)).status, 403);
   assert.equal(auth.authorize(request({ origin: 'https://pc.test.ts.net:8443', 'sec-fetch-site': 'same-origin' })).status, 200);
@@ -33,13 +33,13 @@ test('forged identity from non-loopback, wrong Host, missing HTTPS and cross-ori
 
 test('unavailable Tailscale fails closed and recovers after discovery succeeds', async () => {
   let fail = true;
-  const auth = createTailscaleAuth({ discover: async () => { if (fail) throw new Error('offline'); return identity; } });
+  const auth = createTailscaleAuth({ peerUid: () => 0, discover: async () => { if (fail) throw new Error('offline'); return identity; } });
   await auth.refresh(); assert.equal(auth.authorize(request()).status, 403);
   fail = false; await auth.refresh(); assert.equal(auth.authorize(request()).status, 200);
 });
 
 test('API, signed media and WebSocket all enforce the same identity and origin boundary', async t => {
-  const auth = createTailscaleAuth({ identity });
+  const auth = createTailscaleAuth({ peerUid: () => 0, identity });
   const app = express(); app.use(['/api', '/files'], auth.middleware);
   app.get('/api/state', (req, res) => res.json(req.auth));
   app.get('/files/content', (_req, res) => res.send('private media'));
@@ -62,4 +62,13 @@ test('API, signed media and WebSocket all enforce the same identity and origin b
   const accepted = new WebSocket(base.replace('http:', 'ws:') + '/ws/terminal', { headers });
   assert.equal((await once(accepted, 'message'))[0].toString(), 'authenticated');
   accepted.close(); await once(accepted, 'close');
+});
+
+test('Serve identity headers are trusted only from tailscaled (root) or the same local user', () => {
+  const req = { socket: { remoteAddress: '127.0.0.1' }, headers: { 'tailscale-user-login': 'owner@example.com', host: 'pc.test.ts.net:8443', 'x-forwarded-proto': 'https' } };
+  const make = uid => createTailscaleAuth({ identity: { hostname: 'pc.test.ts.net', owner: 'owner@example.com' }, peerUid: () => uid, trustedUids: [0, 1000] });
+  assert.equal(make(0).authorize(req).status, 200);
+  assert.equal(make(1000).authorize(req).status, 200);
+  assert.equal(make(1001).authorize(req).status, 403, 'another local user cannot forge Serve headers');
+  assert.equal(make(null).authorize(req).status, 403, 'an unknown owner is refused');
 });

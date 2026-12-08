@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { loopbackPeerUid } from './approvals.js';
 
 const exec = promisify(execFile);
 const loopback = address => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(address);
@@ -20,6 +21,10 @@ export function createTailscaleAuth({
   publicUrl = process.env.TMUX_WEB_PUBLIC_URL,
   identity,
   discover = tailscaleIdentity,
+  peerUid = loopbackPeerUid,
+  // Serve のヘッダーを付けてよいのは tailscaled（root）と、tmux-web 自身と同じユーザー
+  // （開発時の Vite 中継など。同じユーザーは元々すべての操作ができる）だけ。
+  trustedUids = [0, process.getuid?.()].filter(uid => uid !== undefined),
 } = {}) {
   const configured = new Set((users || '').split(',').map(normalize).filter(Boolean));
   let current = identity;
@@ -36,6 +41,8 @@ export function createTailscaleAuth({
   }
   function authorize(req) {
     if (!loopback(req.socket?.remoteAddress)) return { status: 403, error: 'Tailscale Serve経由で接続してください' };
+    // 同じPCの別ユーザーが Serve のヘッダーを偽造して、利用者になりすますのを防ぐ。
+    if (!trustedUids.includes(peerUid(req.socket))) return { status: 403, error: 'Tailscale Serve経由で接続してください' };
     const login = req.headers['tailscale-user-login'];
     if (typeof login !== 'string' || !login.trim()) return { status: 401, error: 'Tailscaleによる本人確認が必要です' };
     const allowed = configured.size ? configured : new Set(current?.owner ? [normalize(current.owner)] : []);
