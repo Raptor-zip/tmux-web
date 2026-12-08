@@ -294,3 +294,5 @@ export async function fetchAgentActivity(device: string, from: number, to: numbe
   if (data.metric !== 'progress-v1') throw new Error('接続先の tmux-web を更新してください。');
   return data.turns;
 }
+
+export const fetchVersion = (signal?: AbortSignal) => request<{ build: string | null }>('/api/version', { signal, cache: 'no-store' });

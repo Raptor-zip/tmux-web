@@ -5,6 +5,7 @@ import { DeviceStart } from './components/DeviceStart';
 import { deviceOf } from './devices';
 import { ProjectStart, ResumeConversation } from './components/ProjectStart';
 import { ApprovalBanner, ApprovalDialog, approvalKey, useApproval } from './components/Approval';
+import { UpdateBanner, useStaleBuild } from './components/UpdateBanner';
 import { isApprovalId } from './approval-notifications';
 import { RemoteControl } from './components/RemoteControl';
 import { ScreenViewer } from './components/ScreenViewer';
@@ -251,6 +252,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   /** 過去の会話を再開（Claude / Codex）のモーダル */
   const [resumeOpen, setResumeOpen] = useState(false);
   const approval = useApproval(active, devices);
+  const staleBuild = useStaleBuild(active);
   const [approvalId, setApprovalId] = useState(startupApprovalId);
   // 開いているダイアログは「どのデバイスの・どの要求か」の組で固定する。同じ ID の要求が
   // 別デバイスに入れ替わったら閉じる（入力中のパスワードが別のPCへ送られないように）。
@@ -1911,6 +1913,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
 
       {resumeOpen && <ResumeConversation deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} onClose={() => setResumeOpen(false)} onStarted={projectStarted} />}
       {projectMode && <ProjectStart deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} initialMode={projectMode} onClose={() => setProjectMode(null)} onStarted={projectStarted} />}
+      {active && staleBuild && <UpdateBanner />}
       {active && approval.pending && !approvalOpen && <ApprovalBanner pending={approval.pending} onOpen={openApproval} />}
       {approvalOpen && approval.pending && <ApprovalDialog key={approvalKey(approval.pending)} pending={approval.pending} secure={approval.secure}
         onClose={() => setApprovalId(null)} onDone={() => { setApprovalId(id => id === approvalId ? null : id); approval.refresh(); }} />}

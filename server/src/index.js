@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import express from 'express';
 import { WebSocketServer } from 'ws';
 
@@ -63,6 +64,14 @@ app.use('/files', auth.middleware);
 
 const devices = createDevices();
 devices.install(app);
+
+// 画面のビルド ID。開いたままの古い画面が、更新後に再読み込みを促せるようにする
+// （古い画面のままだと、承認画面の表示などの修正が届かない）。
+app.get('/api/version', (_req, res) => {
+  let build = null;
+  try { build = createHash('sha256').update(fs.readFileSync(path.join(WEB_DIST, 'index.html'))).digest('hex').slice(0, 16); } catch { /* 未ビルド */ }
+  res.set('Cache-Control', 'no-store').json({ build });
+});
 installAgentActivity(app);
 
 app.get('/api/state', async (_req, res) => {
