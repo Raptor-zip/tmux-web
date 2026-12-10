@@ -17,3 +17,25 @@ export function createWebSocketForwarder(from, to, onError, maxBuffer = 8 * 1024
     });
   };
 }
+
+// Browsers answer protocol pings even when their page is in the background.
+export function monitorWebSockets(wss, intervalMs = 30000) {
+  const awaitingPong = new WeakSet();
+  wss.on('connection', ws => {
+    ws.on('pong', () => awaitingPong.delete(ws));
+    ws.on('error', () => ws.terminate());
+  });
+  const timer = setInterval(() => {
+    for (const ws of wss.clients) {
+      if (ws.readyState !== WebSocket.OPEN) continue;
+      if (awaitingPong.has(ws)) {
+        ws.terminate();
+        continue;
+      }
+      awaitingPong.add(ws);
+      ws.ping();
+    }
+  }, intervalMs);
+  timer.unref();
+  wss.once('close', () => clearInterval(timer));
+}

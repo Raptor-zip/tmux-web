@@ -12,6 +12,10 @@ const SEP = '\x1f';
 
 export const TMUX_BIN = process.env.TMUX_WEB_TMUX_BIN || 'tmux';
 
+/** ブラウザ用に作ったミラーセッションかどうかを名前で判定する */
+export const MIRROR_PREFIX = 'webmux-';
+export const isMirrorSession = (name) => name.startsWith(MIRROR_PREFIX);
+
 /** tmux サーバに渡す共通引数（-L / -S でソケットを切り替えられるようにする） */
 function baseArgs() {
   const args = [];
@@ -156,9 +160,9 @@ export async function listSessions() {
   }));
 }
 
-export async function listWindows() {
+export async function listWindows(sessionId) {
   const rows = await query(
-    ['list-windows', '-a'],
+    sessionId ? ['list-windows', '-t', sessionId] : ['list-windows', '-a'],
     [
       'session_id',
       'session_name',
@@ -235,14 +239,15 @@ export async function listPanes() {
 }
 
 /** UI が 1 回のリクエストで必要とする全状態 */
-export async function snapshot() {
+export async function snapshot({ includeMirrors = true } = {}) {
   const [sessions, windows, rawPanes] = await Promise.all([
     listSessions(),
     listWindows(),
     listPanes(),
   ]);
   // 端末タイトルは中のプロセスが終わっても残るので、実際の中身はプロセスから見る
-  const inspected = await inspectPanes(rawPanes);
+  const visibleSessions = new Set(sessions.filter(s => !isMirrorSession(s.name)).map(s => s.id));
+  const inspected = await inspectPanes(includeMirrors ? rawPanes : rawPanes.filter(p => visibleSessions.has(p.sessionId)));
   // 同じペインが複数セッションから見えていても capture は一度だけ。
   const workflows = new Map();
   for (const pane of inspected) {

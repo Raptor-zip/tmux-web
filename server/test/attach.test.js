@@ -118,3 +118,57 @@ test('a window ID from another session cannot select a target during an existing
     assert.equal(run(['list-sessions', '-F', '#{session_name}']), 'original\nother');
   }
 });
+
+test('concurrent terminal clients keep independent windows and release disconnected mirrors', native, async t => {
+  const { temp, run, attach } = await fixture(t);
+  run(['-f', '/dev/null', 'new-session', '-d', '-s', 'original', '-c', temp, 'sleep', '60']);
+  run(['new-window', '-d', '-t', 'original', 'sleep', '60']);
+  const windows = run(['list-windows', '-t', 'original', '-F', '#{window_id}']).split('\n');
+  const { once } = await import('node:events');
+  const { WebSocket, WebSocketServer } = await import('ws');
+  const { connectTerminal } = await import('../src/terminal.js');
+  const { monitorWebSockets } = await import('../src/ws-flow.js');
+  const wss = new WebSocketServer({ port: 0 });
+  monitorWebSockets(wss, 500);
+  wss.on('connection', (ws, req) => void connectTerminal(ws, req, () => {}, attach));
+  t.after(() => {
+    for (const ws of wss.clients) ws.terminate();
+    wss.close();
+  });
+  await once(wss, 'listening');
+
+  const connect = (index, autoPong = true) => {
+    const windowId = windows[index % windows.length];
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${wss.address().port}/?session=original&window=${windowId}&cols=${60 + index * 8}&rows=${20 + index}`,
+      { autoPong },
+    );
+    return new Promise((resolve, reject) => {
+      ws.once('error', reject);
+      ws.once('close', () => reject(new Error('Terminal closed before ready')));
+      ws.on('message', (raw, binary) => {
+        if (binary) return;
+        const message = JSON.parse(raw);
+        if (message.type === 'error') reject(new Error(message.message));
+        if (message.type === 'ready') resolve({ ws, windowId, mirrorName: message.mirrorName });
+      });
+    });
+  };
+  const connections = await Promise.all(Array.from({ length: 12 }, (_, index) => connect(index, index !== 0)));
+
+  const [unresponsive, ...healthy] = connections;
+  await waitFor(() => !run(['list-sessions', '-F', '#{session_name}']).split('\n').includes(unresponsive.mirrorName));
+  assert.equal(unresponsive.ws.readyState, WebSocket.CLOSED);
+  for (const { ws, mirrorName, windowId } of healthy) {
+    assert.equal(ws.readyState, WebSocket.OPEN);
+    assert.equal(run(['display-message', '-p', '-t', mirrorName, '#{window_id}']), windowId);
+  }
+  const reconnected = await connect(0);
+  assert.notEqual(reconnected.mirrorName, unresponsive.mirrorName);
+  await Promise.all([...healthy, reconnected].map(async ({ ws }) => {
+    const closed = once(ws, 'close');
+    ws.close();
+    await closed;
+  }));
+  await waitFor(() => run(['list-sessions', '-F', '#{session_name}']) === 'original');
+});

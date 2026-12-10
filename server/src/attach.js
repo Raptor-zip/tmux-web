@@ -1,12 +1,16 @@
 import { fileURLToPath } from 'node:url';
 import pty from '@homebridge/node-pty-prebuilt-multiarch';
-import { tmux, TMUX_BIN, listWindows, listSessions } from './tmux.js';
+import { tmux, TMUX_BIN, listWindows, listSessions, MIRROR_PREFIX, isMirrorSession } from './tmux.js';
 
 let counter = 0;
+let loadingTerminalConfig;
 
-/** ブラウザ用に作ったミラーセッションかどうかを名前で判定する */
-export const MIRROR_PREFIX = 'webmux-';
-export const isMirrorSession = (name) => name.startsWith(MIRROR_PREFIX);
+function loadTerminalConfig() {
+  // Concurrent browser tabs can share the same in-progress config reload.
+  loadingTerminalConfig ??= tmux(['source-file', fileURLToPath(new URL('../../tmux/terminal.conf', import.meta.url))])
+    .finally(() => { loadingTerminalConfig = undefined; });
+  return loadingTerminalConfig;
+}
 
 function socketArgs() {
   const args = [];
@@ -39,7 +43,7 @@ export async function createAttachment({
   const sessions = await listSessions();
   const target = sessions.find((s) => s.id === sessionId || s.name === sessionId);
   if (!target) throw new Error(`session not found: ${sessionId}`);
-  if (windowId && !(await listWindows()).some(win => win.id === windowId && win.sessionId === target.id)) {
+  if (windowId && !(await listWindows(target.id)).some(win => win.id === windowId && win.sessionId === target.id)) {
     throw new Error(`window not found in session: ${windowId}`);
   }
 
@@ -47,7 +51,7 @@ export async function createAttachment({
   // stays alive. Reapply our scrolling policy on every browser attachment.
   // Use the repository copy, so installed config copies cannot go stale.
   if (process.env.TMUX_WEB_MOUSE !== '0') {
-    await tmux(['source-file', fileURLToPath(new URL('../../tmux/terminal.conf', import.meta.url))]);
+    await loadTerminalConfig();
   }
 
   let attachTarget = target.id;

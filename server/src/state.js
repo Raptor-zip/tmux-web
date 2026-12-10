@@ -1,4 +1,4 @@
-import { isMirrorSession } from './attach.js';
+import { isMirrorSession } from './tmux.js';
 
 // グループを共有するセッションを 1 つにまとめるか。TMUX_WEB_SHOW_GROUP_VIEWS=1 で無効
 const COLLAPSE_GROUPS = process.env.TMUX_WEB_SHOW_GROUP_VIEWS !== '1';

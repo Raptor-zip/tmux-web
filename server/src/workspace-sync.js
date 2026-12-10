@@ -1,3 +1,4 @@
+import { monitorWebSockets } from './ws-flow.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -58,6 +59,7 @@ export function createWorkspaceSync({ file = process.env.TMUX_WEB_WORKSPACE_FILE
     initialized = true;
   }
   const wss = new WebSocketServer({ noServer: true, maxPayload: WORKSPACE_MAX_PAYLOAD });
+  monitorWebSockets(wss);
   const snapshot = extra => JSON.stringify({ type: 'workspace', initialized, revision, values, ...extra });
   const send = (ws, data) => {
     if (ws.readyState !== ws.OPEN) return;
@@ -79,7 +81,6 @@ export function createWorkspaceSync({ file = process.env.TMUX_WEB_WORKSPACE_FILE
   };
   wss.on('connection', ws => {
     send(ws, snapshot());
-    ws.on('error', () => {});
     ws.on('message', raw => {
       let message;
       try {

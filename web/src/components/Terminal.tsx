@@ -686,7 +686,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      */
     const scheduleRetry = () => {
       if (disposed) return;
-      const delay = Math.min(500 * 2 ** attempt, 5000);
+      const delay = Math.min(500 * 2 ** attempt, 5000) * (0.75 + Math.random() * 0.25);
       attempt += 1;
       onStatusRef.current?.({ connected: false, message: '切断されました。再接続しています…' });
       retry = setTimeout(start, delay);

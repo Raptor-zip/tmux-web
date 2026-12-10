@@ -1,3 +1,4 @@
+import { monitorWebSockets } from './ws-flow.js';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,7 +77,7 @@ installAgentActivity(app);
 
 app.get('/api/state', async (_req, res) => {
   try {
-    const [state, info] = await Promise.all([snapshot(), serverInfo()]);
+    const [state, info] = await Promise.all([snapshot({ includeMirrors: false }), serverInfo()]);
     // WS の push と同じ絞り込みを通す。ここだけ素通しすると初回描画で一瞬だけ違う
     res.json({ ...visibleState(state), server: info, authRequired: true, auth: { mode: 'tailscale', user: _req.auth } });
   } catch (err) {
@@ -148,6 +149,9 @@ const server = http.createServer(app);
 const eventsWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 const terminalWss = new WebSocketServer({ noServer: true, maxPayload: TERMINAL_MAX_PAYLOAD });
 
+monitorWebSockets(eventsWss);
+monitorWebSockets(terminalWss);
+
 let lastStateJson = '';
 let pollTimer = null;
 let polling = false;
@@ -157,14 +161,16 @@ async function pollState() {
   if (eventsWss.clients.size === 0 || polling) return;
   polling = true;
   try {
-    const state = await snapshot();
+    const state = await snapshot({ includeMirrors: false });
     const message = { type: 'state', ...visibleState(state) };
     const signature = stateSignature(message);
     if (signature === lastStateJson) return;
     lastStateJson = signature;
     const json = JSON.stringify(message);
     for (const ws of eventsWss.clients) {
-      if (ws.readyState === ws.OPEN) ws.send(json);
+      if (ws.readyState !== ws.OPEN) continue;
+      if (ws.bufferedAmount > TERMINAL_MAX_PAYLOAD) ws.terminate();
+      else ws.send(json);
     }
   } catch {
     /* tmux サーバが落ちている場合は次のポーリングで復帰する */
@@ -251,6 +257,12 @@ const shutdown = async () => {
   screenCapture.dispose();
   desktop.dispose();
   workspaceSync.dispose();
+  for (const wss of [eventsWss, terminalWss]) {
+    await new Promise(resolve => {
+      for (const ws of wss.clients) ws.terminate();
+      wss.close(resolve);
+    });
+  }
   await cleanupOrphanMirrors().catch(() => {});
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 1500).unref();
