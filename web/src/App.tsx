@@ -11,6 +11,9 @@ import { RemoteControl } from './components/RemoteControl';
 import { ScreenViewer } from './components/ScreenViewer';
 import { clipboardPageFocused, startDesktopClipboardSync } from './desktop-clipboard-sync';
 import { Icon } from './components/Icon';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group';
+import './toolbar-glass.css';
 import { createPortal } from 'react-dom';
 import { AgentActivity } from './components/AgentActivity';
 import { FileBrowser } from './components/FileBrowser';
@@ -1659,6 +1662,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const headTab = headLeaf ? activeTab(headLeaf) : null;
   const headInfo = headTab ? paletteTabGroups.find(g => g.leafId === headLeaf?.id)?.tabs.find(t => t.id === headTab.id) : undefined;
   const headIndex = headTab ? tabs.findIndex(t => t.tab.id === headTab.id) : -1;
+  const openTerminalSearch = () => { setPaletteWaiting(false); setPalette('terminal'); };
   const attentionCount = waitingIds.length + (approval.pending ? 1 : 0);
   /** 見出しの『現在のタブ ▾ n/m』の名前。表示と同じ語を先に置く（aria-label と title は同じ文字列） */
   const headLabel = headTab ? `${headInfo?.title ?? '端末'} ${headIndex + 1}/${tabs.length}（タブ一覧）` : 'タブなし（タブ一覧）';
@@ -1679,8 +1683,9 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   return (
     <div className={`app ${sidebarOpen ? '' : 'sidebar-hidden'}`} style={{ '--sidebar-w': `${Math.min(600, Math.max(200, Number(sidebarWidth) || 260))}px` } as React.CSSProperties}>
       {active && barSlots?.leading && createPortal(
-        <button className="bar-btn bar-sidebar" aria-label="一覧" title="一覧 (Alt+B)" aria-pressed={!!sidebarOpen}
-          onClick={() => setSidebarOpen(v => !v)}><Icon name="menu" /></button>, barSlots.leading)}
+        <GlassButton className="glass-sidebar-toggle" size="md" material={sidebarOpen ? 'tinted' : 'clear'} tint={0.2}
+          aria-label="一覧" title="一覧 (Alt+B)" aria-pressed={!!sidebarOpen}
+          onClick={() => setSidebarOpen(v => !v)} icon={<Icon name="menu" />} />, barSlots.leading)}
       {active && barSlots?.status && createPortal(<>
         <span className="bar-live" aria-live="polite">
           {waitingIds.length > 0 && <button className="bar-chip attention" title={`入力待ち ${waitingIds.length} (Alt+J で次へ)`}
@@ -1722,31 +1727,39 @@ export default function App({ workspaceId, workspaceName, active, connection, de
         <button className="bar-btn phone-more" title="タブの操作" aria-label="タブの操作" aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); openHeadMenu(r.right, r.bottom); }}><Icon name="more" /></button>
       </>, barSlots.phoneEnd)}
-      {active && barSlots?.dock && createPortal(<>
-        <button className="dock-action" aria-label="タブ一覧を開く" aria-haspopup="dialog" onClick={() => setTabSheetOpen(true)}>
-          <Icon name="grid" /><span>タブ</span>
+      {active && barSlots?.dock && createPortal(
+        <GlassButtonGroup className="glass-dock" aria-label="ワークスペースの操作" material="clear" size="lg" tint={0.46}>
+          <GlassButtonGroupItem aria-label="タブ一覧を開く" aria-haspopup="dialog" onClick={() => setTabSheetOpen(true)}>
+            <span className="dock-item-label"><Icon name="grid" />タブ</span>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem aria-haspopup="dialog" onClick={openTerminalSearch}>
+            <span className="dock-item-label"><Icon name="search" />探す</span>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem aria-haspopup="dialog" onClick={() => setActivityOpen(true)}>
+            <span className="dock-item-label"><Icon name="history" />稼働表</span>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupItem aria-haspopup="dialog" onClick={onOpenSettings}>
+            <span className="dock-item-label"><Icon name="settings" />設定</span>
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>, barSlots.dock)}
+      {active && barSlots?.trailing && createPortal(phone ? (
+        <button className="bar-btn bar-palette" aria-label="探す・操作" title="探す・操作 (Alt+P)" onClick={openTerminalSearch}>
+          <Icon name="search" />
         </button>
-        <button className="dock-action" aria-haspopup="dialog" onClick={() => { setPaletteWaiting(false); setPalette('terminal'); }}>
-          <Icon name="search" /><span>探す</span>
-        </button>
-        <button className="dock-action" aria-haspopup="dialog" onClick={() => setActivityOpen(true)}>
-          <Icon name="history" /><span>稼働表</span>
-        </button>
-        <button className="dock-action" aria-haspopup="dialog" onClick={onOpenSettings}>
-          <Icon name="settings" /><span>設定</span>
-        </button>
-      </>, barSlots.dock)}
-      {active && barSlots?.trailing && createPortal(<>
-        <button className="bar-btn bar-activity" aria-label="稼働表" title="Claude / Codex 稼働表"
-          onClick={() => setActivityOpen(true)}><Icon name="history" /><span className="bar-btn-text">稼働表</span></button>
-        <button className="bar-btn bar-palette" aria-label="探す・操作" title="探す・操作 (Alt+P)"
-          onClick={() => { setPaletteWaiting(false); setPalette('terminal'); }}>
-          <Icon name="search" /><span className="bar-btn-text">探す・操作</span><kbd className="bar-kbd">Alt+P</kbd>
-        </button>
-        <button className="bar-btn bar-settings" aria-label="表示と接続を開く" title="表示と接続" onClick={onOpenSettings}>
-          <Icon name="settings" />
-        </button>
-      </>, barSlots.trailing)}
+      ) : (
+        <GlassButtonGroup className="glass-header-tools" aria-label="ワークスペースの操作" size="md" material="clear" tint={0.2}>
+          <GlassButtonGroupItem className="bar-activity" aria-label="稼働表" title="Claude / Codex 稼働表"
+            onClick={() => setActivityOpen(true)}><Icon name="history" /><span className="bar-btn-text">稼働表</span></GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem className="bar-palette" aria-label="探す・操作" title="探す・操作 (Alt+P)" onClick={openTerminalSearch}>
+            <Icon name="search" /><span className="bar-btn-text">探す・操作</span><kbd className="bar-kbd">Alt+P</kbd>
+          </GlassButtonGroupItem>
+          <GlassButtonGroupSeparator />
+          <GlassButtonGroupItem className="bar-settings" aria-label="表示と接続を開く" title="表示と接続" onClick={onOpenSettings}>
+            <Icon name="settings" />
+          </GlassButtonGroupItem>
+        </GlassButtonGroup>
+      ), barSlots.trailing)}
 
       {sidebarOpen && <button className="sidebar-backdrop" aria-label="一覧を閉じる"
         onClick={() => setSidebarOpen(false)} />}

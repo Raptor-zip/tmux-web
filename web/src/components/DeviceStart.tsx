@@ -1,3 +1,4 @@
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { WorkspaceArtwork } from './WorkspaceBrand';
 import { Icon } from './Icon';
 import { useRef, useState } from 'react';
@@ -44,7 +45,10 @@ export function DeviceStart({ devices, ready, onStarted, onManageDevices }: {
         </button>)}
       </div>
       {error && <p className="inline-error" role="alert">{error}</p>}
-      <button className="btn ghost" disabled={busy !== null} onClick={onManageDevices}><Icon name="settings" />デバイス接続を管理</button>
     </div>
+    <footer className="launch-actions">
+      <GlassButton size="lg" tint={0.12} icon={<Icon name="settings" />} iconPosition="start"
+        disabled={busy !== null} onClick={onManageDevices}>デバイス接続を管理</GlassButton>
+    </footer>
   </section>;
 }

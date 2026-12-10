@@ -1,0 +1,53 @@
+/* The workspace wallpaper continues under both sets of clear glass controls. */
+.desktop-bar .glass-sidebar-toggle {
+  width: 40px;
+  padding-inline: 0;
+  margin-inline-end: 2px;
+}
+.desktop-bar .glass-sidebar-toggle[aria-pressed="true"] {
+  background-color: #c0ddfc;
+  border: 0;
+  color: #172c4e;
+}
+
+.desktop-bar .glass-header-tools button,
+.phone-dock .glass-dock button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+}
+
+.desktop-bar .glass-header-tools .bar-kbd {
+  color: inherit;
+  border-color: currentColor;
+  font-size: 10px;
+  opacity: .8;
+}
+
+.desktop-shell.phone .phone-dock {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  margin: 0;
+  padding: 6px max(12px, var(--safe-right)) max(6px, var(--safe-bottom)) max(12px, var(--safe-left));
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.phone-dock .glass-dock { width: min(100%, 460px); --glass-tint: #18263c; }
+.phone-dock .glass-dock button {
+  flex: 1;
+  min-width: 0;
+  padding-inline: 2px;
+}
+.dock-item-label {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 1.15;
+}
+@media (pointer: coarse) {
+  .glass-header-tools button { min-width: 44px; }
+}

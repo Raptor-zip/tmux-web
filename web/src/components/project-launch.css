@@ -12,16 +12,11 @@
   padding: 20px;
 }
 
-.project-launch-modal .project-modes button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  line-height: 1.4;
-}
-
-.project-launch-modal .project-modes button.on {
-  color: var(--accent);
+/* Reset native button paint where Tailwind Preflight is intentionally excluded. */
+.project-mode-tabs button[role="radio"] {
+  flex: 1;
+  border: 0;
+  background: transparent;
 }
 
 .project-launch-modal .project-field > :is(input, select, textarea) {
@@ -76,4 +71,11 @@
   .project-launch-device {
     flex-basis: 100%;
   }
+}
+
+/* Keep the dock’s layout while the sheet covers it. Painting both layers at
+   the same screen coordinates makes the renderer fuse the dock and action. */
+.desktop-shell:has(.project-launch-modal[open]) .phone-dock {
+  content-visibility: hidden;
+  contain-intrinsic-block-size: auto 48px;
 }

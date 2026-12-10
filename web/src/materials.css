@@ -1,7 +1,10 @@
 /* System appearance and material surfaces for the workspace chrome. */
 :root {
   color-scheme: light dark;
-  --masthead: #242337;
+  --masthead: rgb(14 23 53 / 56%);
+  --sidebar-surface: rgb(246 248 255 / 90%);
+  --strip-surface: rgb(242 244 255 / 88%);
+  --frame-edge: rgb(240 244 255 / 64%);
   --sans: -apple-system, BlinkMacSystemFont, "Noto Sans JP Variable", system-ui, sans-serif;
   --bg: #eaeaf2;
   --bg-1: #f9f9fc;
@@ -34,7 +37,10 @@
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --masthead: #191925;
+    --masthead: rgb(7 14 39 / 64%);
+    --sidebar-surface: rgb(22 26 46 / 90%);
+    --strip-surface: rgb(35 39 61 / 88%);
+    --frame-edge: rgb(199 213 252 / 44%);
     --bg: #161620;
     --bg-1: #20202e;
     --bg-2: #292938;
@@ -60,8 +66,23 @@
 }
 
 .desktop-shell {
-  background: var(--bg);
+  position: relative;
+  isolation: isolate;
+  background: #111b40;
 }
+.workspace-wallpaper {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  user-select: none;
+}
+.desktop-shell .terminal-wrap { background: transparent; }
+.desktop-shell .placeholder:not(:has(.device-start)) { background: var(--sidebar-surface); }
+
 :where(button, a, select, input, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -98,7 +119,7 @@
   padding: calc(6px + var(--safe-top)) max(12px, var(--safe-right)) 6px max(12px, var(--safe-left));
   background: var(--masthead);
   color: #f4f3fa;
-  border-color: #37364b;
+  border-color: rgb(192 212 255 / 31%);
   gap: 6px;
 }
 .workspace-brand, .workspace-wordmark { display: inline-flex; align-items: center; }
@@ -119,7 +140,7 @@
 .workspace-mark i { background: #343046; border-radius: 2px; }
 .workspace-mark i:first-child { grid-row: span 2; }
 .workspace-mark i:last-child { background: #726398; }
-.desktop-bar > .workspace-brand { padding-inline: 3px 16px; margin-right: 3px; border-right: 1px solid #525064; }
+.desktop-bar > .workspace-brand { text-shadow: 0 1px 5px #171532; padding-inline: 3px 16px; margin-right: 3px; border-right: 1px solid #525064; }
 .desktop-bar :is(.bar-btn, .desktop-tab, .desktop-add, .conn-status) { color: #d3d0df; }
 .desktop-bar :is(.bar-btn, .desktop-tab, .desktop-add, .conn-status):hover { background: #444156; color: white; }
 .desktop-bar .bar-chip.attention, .desktop-bar .bar-chip.needs { color: #ffcf88; }
@@ -128,13 +149,15 @@
 .desktop-shell.phone-head .desktop-bar :is(.phone-new .new-main, .phone-more) { color: #f1ecfc; }
 .desktop-bar .phone-tab .state-dot.working { background: #b4a2ff; }
 .desktop-bar .conn-status.bad { color: #ffafbf; }
-.desktop-tabs { align-items: center; min-height: 40px; gap: 4px; }
+.desktop-tabs { position: relative; isolation: isolate; align-items: center; min-height: 40px; gap: 4px; }
 .desktop-bar :is(.bar-btn, .bar-chip, .desktop-tab, .desktop-add) { border: 0; border-radius: var(--control-radius); }
-.desktop-bar .desktop-tab { min-height: 40px; }
-.desktop-bar .desktop-tab.on { background: #4b465f; color: white; font-weight: 650; }
+.desktop-bar .desktop-tab { position: relative; min-height: 40px; }
+.desktop-tab > span:not([data-glass-highlight]) { position: relative; z-index: 2; }
+.desktop-tabs [data-glass-highlight] { position: absolute; inset: 0; pointer-events: none; border-radius: 999px; background: #334167; box-shadow: inset 0 0 0 1px #e4eeff80, inset 0 1px 3px #f7faff70; }
+.desktop-tabs[data-glass-moving] [data-glass-highlight] { opacity: 0; }
+.desktop-bar .desktop-tab.on { background: transparent; color: white; font-weight: 650; }
 .desktop-bar .desktop-number { font: 11px var(--mono); border: 1px solid #777188; padding: 1px 4px; border-radius: 4px; color: #e2dcef; }
 .desktop-bar .bar-kbd { background: transparent; color: #eae6f5; border-color: #666077; border-radius: 4px; }
-.desktop-bar .bar-sidebar[aria-pressed="true"] { background: #423d55; color: #e0d5ff; }
 .desktop-bar .bar-palette { background: #39364b; }
 .desktop-bar .conn-popover { color: var(--fg); }
 .desktop-shell:not(.phone) .desktop-bar :is(.bar-btn, .bar-chip:not(.approval), .desktop-add) { min-height: 40px; }
@@ -148,15 +171,15 @@
   background: var(--caution-fill);
   padding-inline: 9px;
 }
-.desktop-shell:not(.phone) .desktop-panel > .app { padding: 0; column-gap: 0; }
+.desktop-shell:not(.phone) .desktop-panel > .app { padding: 8px max(10px, var(--safe-right)) max(10px, var(--safe-bottom)) max(10px, var(--safe-left)); column-gap: 0; }
 .desktop-shell:not(.phone) .desktop-panel > .app.sidebar-hidden .sidebar { margin-inline-start: 0; }
 .desktop-shell:not(.phone) .sidebar {
-  background: var(--bg-1);
-  border: 0;
-  border-inline-end: 1px solid var(--border-strong);
-  border-radius: 0;
+  background: var(--sidebar-surface);
+  border: 1px solid var(--frame-edge);
+  border-radius: 16px;
+  box-shadow: 0 3px 20px rgb(10 15 39 / 19%);
 }
-.desktop-shell:not(.phone) .desktop-panel .main { padding: 8px; }
+.desktop-shell:not(.phone) .desktop-panel .app:not(.sidebar-hidden) .main { padding-inline-start: 10px; }
 .state-dot, .conn-dot, .tally i { border-radius: 50%; }
 .chip, .badge { border-radius: 5px; }
 .sidebar-head { background: transparent; padding: 12px 10px; gap: 10px; }
@@ -180,17 +203,16 @@
 .device-group > .device-heading { border: 1px solid var(--border); background: var(--bg-2); }
 .device-group.selected > .device-heading { border-color: var(--border); border-left: 3px solid var(--accent); background: var(--bg-2); }
 .row .name { color: var(--fg); }
-.tile { border-radius: var(--panel-radius); border-color: var(--material-edge); box-shadow: var(--panel-shadow); }
-.tile.focused { border-color: var(--accent); }
+.tile { border-radius: 14px; border-color: var(--frame-edge); box-shadow: 0 2px 10px rgb(7 11 31 / 22%); }
+.tile.focused { border-color: color-mix(in srgb, var(--accent) 55%, var(--frame-edge)); }
 .tile.focused .tabstrip { box-shadow: inset 0 -2px var(--accent); }
-.tabstrip { min-height: 44px; background: var(--bg-1); padding: 4px; }
-.tabstrip.focused { background: var(--bg-1); }
+.tabstrip, .tabstrip.focused { min-height: 44px; background: var(--strip-surface); padding: 4px; }
 .tablist { gap: 4px; }
 .tab { border: 0; border-radius: 9px; }
 .tab.active { background: var(--bg-selected); color: var(--accent); box-shadow: none; }
 .tab.active .tab-name { color: var(--accent); font-weight: 650; }
 .strip-btn { border-radius: 9px; }
-.input-bar { border: 0; margin-top: 5px; border-radius: var(--panel-radius); background: var(--material); }
+.input-bar { border: 1px solid var(--frame-edge); margin-top: 4px; border-radius: var(--panel-radius); background: var(--strip-surface); }
 .input-bar .input-row { padding-inline: 5px; gap: 4px; }
 .input-bar button { border-radius: 9px; }
 .input-bar button:active:not(:disabled) { color: var(--accent); }
@@ -200,13 +222,15 @@
 
 
 /* Workspace overlays that share the panel frame. */
-.phone-dock, .conn-popover, .hover-preview, .toast, .panel-connection, .desktop-notice {
+.conn-popover, .hover-preview, .toast, .panel-connection, .desktop-notice {
   background: var(--bg-1);
   border-color: var(--material-edge);
   border-radius: var(--panel-radius);
   box-shadow: var(--surface-shadow);
 }
 @media (prefers-reduced-transparency: reduce) {
+  .workspace-wallpaper { visibility: hidden; }
+  .desktop-shell { --sidebar-surface: var(--bg-1); --strip-surface: var(--bg-1); --masthead: #202638; }
   .input-bar { background: var(--bg-1); }
 }
 .conn-popover { padding: 8px; }
@@ -324,36 +348,7 @@ ul.activity-message { padding-inline-start: 30px; }
 .activity-agenda-row[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .activity-agenda-detail { margin: 0; padding: 6px 12px 12px; font-size: 12px; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 
-/* iPhone: safe-area-aware bottom navigation and touch sheets. */
-.phone-dock {
-  flex: none;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 5px 0 0;
-  padding: 2px max(4px, var(--safe-right)) max(2px, var(--safe-bottom)) max(4px, var(--safe-left));
-  border: 0;
-  border-top: 1px solid var(--border);
-  border-radius: 0;
-  background: var(--bg-1);
-  box-shadow: var(--panel-shadow);
-}
-.dock-action {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: 3px 2px;
-  border: 0;
-  border-radius: var(--control-radius);
-  background: transparent;
-  color: var(--fg-dim);
-  font-weight: 600;
-  font-size: 11px;
-  cursor: pointer;
-}
-.dock-action svg { width: 19px; height: 19px; color: var(--accent); }
-.dock-action:is(:active, :hover, :focus-visible) { background: var(--bg-selected); color: var(--fg); }
+/* Compact headers and touch sheets. */
 .phone-head .bar-settings { display: none; }
 
 @media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
@@ -420,6 +415,19 @@ ul.activity-message { padding-inline-start: 30px; }
   .activity-summary .activity-key { font-size: 11px; }
   .activity-foot { padding-inline: 14px; }
   .activity-message { margin-inline: 14px; }
+}
+/* The optional full tab strip gets a scrollable row on narrow portrait phones. */
+@media (max-width: 600px) and (orientation: portrait) {
+  .desktop-shell.phone:not(.phone-head) { --toolbar-height: 100px; }
+  .desktop-shell.phone:not(.phone-head) .desktop-bar {
+    flex-wrap: wrap;
+    column-gap: 4px;
+    row-gap: 2px;
+    padding: calc(4px + var(--safe-top)) max(6px, var(--safe-right)) 4px max(6px, var(--safe-left));
+  }
+  .desktop-shell.phone:not(.phone-head) .desktop-tabs { order: 1; flex: 1 1 calc(100% - 48px); min-height: 44px; }
+  .desktop-shell.phone:not(.phone-head) .desktop-add { order: 2; width: 44px; margin: 0; }
+  .desktop-shell.phone:not(.phone-head) .glass-header-tools { margin-inline-start: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .desktop-shell *, .app-modal *, .file-browser *, .switcher * { scroll-behavior: auto; }

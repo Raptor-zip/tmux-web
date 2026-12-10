@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { recentProjects, startProject, type RecentProject, type StartedProject } from '../api';
+import { GlassTabs } from '@/components/liquid-glass/glass-tabs';
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button';
 import { Modal } from './Modal';
 import { Icon } from './Icon';
@@ -21,7 +22,7 @@ export function ProjectStart({ home, deviceId = 'local', deviceName, initialMode
   const [error, setError] = useState('');
   const inFlight = useRef<Promise<void> | null>(null);
   const initialInput = useRef<HTMLInputElement>(null);
-  useEffect(() => { initialInput.current?.focus(); }, [mode]);
+  useEffect(() => { initialInput.current?.focus(); }, []);
   const destination = parent.replace(/\/$/, '') + '/' + (name.trim() || 'my-project');
   const actionLabel = mode === 'new' ? '作成して開く' : '開く';
 
@@ -41,15 +42,19 @@ export function ProjectStart({ home, deviceId = 'local', deviceName, initialMode
   return <Modal title="プロジェクトを開く" className="project-launch-modal" onClose={onClose} busy={busy}>
     <form className="project-form" onSubmit={event => event.preventDefault()}>
       <div className="project-launch-fields">
-        <div className="project-modes" role="group" aria-label="プロジェクトの開き方">
-          <button type="button" disabled={busy} className={mode === 'new' ? 'on' : ''} aria-pressed={mode === 'new'} onClick={() => { setMode('new'); setError(''); }}>
-            <Icon name="plus-square" />新しく作る
-          </button>
-          <button type="button" disabled={busy} className={mode === 'existing' ? 'on' : ''} aria-pressed={mode === 'existing'} onClick={() => { setMode('existing'); setError(''); }}>
-            <Icon name="folder" />既存のフォルダー
-          </button>
-        </div>
         <fieldset disabled={busy}>
+          <GlassTabs<'new' | 'existing'>
+            aria-label="プロジェクトの開き方"
+            size="lg"
+            value={mode}
+            options={[
+              { value: 'new', label: '新しく作る', icon: <Icon name="plus-square" /> },
+              { value: 'existing', label: '既存のフォルダー', icon: <Icon name="folder" /> },
+            ]}
+            className="project-mode-tabs"
+            highlightClassName="bg-violet-100 dark:bg-violet-950"
+            onValueChange={next => { setMode(next); setError(''); }}
+          />
           {mode === 'new' ? <>
             <label className="project-field">プロジェクト名<input ref={initialInput} required maxLength={80} value={name} onChange={e => setName(e.target.value)} placeholder="my-project" autoComplete="off" spellCheck={false} /></label>
             <div className="project-location"><p className="field-hint project-destination" title={destination}>{tildePath(destination, home)}</p><button type="button" aria-expanded={showLocation} onClick={() => setShowLocation(v => !v)}>保存先を変更</button></div>

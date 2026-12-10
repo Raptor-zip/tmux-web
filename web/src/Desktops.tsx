@@ -1,3 +1,5 @@
+import { GlassLens } from '@/components/liquid-glass/glass-lens';
+import { GlassButton } from '@/components/liquid-glass/glass-button';
 import { WorkspaceArtwork, WorkspaceBrand } from './components/WorkspaceBrand';
 import { ContextMenu } from './components/ContextMenu';
 import { buildMenu, type DesktopContext } from './commands';
@@ -46,10 +48,11 @@ export default function Desktops() {
           {sync.error && <p className="inline-error">{sync.error}</p>}
         </div>
         {connection.unauthorized && connection.authUrl && <a href={connection.authUrl}>接続先を開く</a>}
-        <button className="btn primary reconnect" onClick={() => workspaceStore.reconnect()}>
-          <Icon name="refresh" />再接続
-        </button>
       </div>
+      <footer className="launch-actions">
+        <GlassButton size="lg" tint={0.12} icon={<Icon name="refresh" />} iconPosition="start"
+          onClick={() => workspaceStore.reconnect()}>再接続</GlassButton>
+      </footer>
     </section>
   </main>;
   return <SyncedDesktops connection={connection} />;
@@ -71,6 +74,8 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
   const [dockSlot, setDockSlot] = useState<HTMLElement | null>(null);
   const [connectionOpen, setConnectionOpen] = useState(false);
   const phone = useMedia(PHONE_QUERY);
+  // The lens owns horizontal drags. Touch devices use them to scroll the workspace list.
+  const touchInput = useMedia('(any-pointer: coarse)');
   // 一覧の開閉はこのブラウザに保存し、全ワークスペースで同じ値を使う。
   const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !matches(NARROW_QUERY));
   const landscape = useMedia(PHONE_LANDSCAPE_QUERY) && phone;
@@ -242,12 +247,14 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
   const shellClass = ['desktop-shell', phone && 'phone', phoneHead && 'phone-head', landscape && 'phone-landscape',
     hideHeader && 'hide-head', hideHeader && headerShown && 'head-shown'].filter(Boolean).join(' ');
   return <div className={shellClass}>
+    <img className="workspace-wallpaper" src="/glass-current.webp" alt="" draggable={false} />
     {hideHeader && <div className="head-reveal" aria-hidden="true" onPointerDown={() => setHeaderShown(true)} />}
     <header className="desktop-bar" ref={bar}>
       <WorkspaceBrand />
       <span className="bar-slot" ref={setLeadSlot} />
       {phoneHead && <span className="bar-slot" ref={setPhoneSlot} />}
-      <div className="desktop-tabs" role="tablist" aria-label="ワークスペース" ref={list} onScroll={cancelPress}>
+      <div className="desktop-tabs" data-glass-host="" role="tablist" aria-label="ワークスペース" ref={list} onScroll={cancelPress}>
+        {!phoneHead && !touchInput && <GlassLens value={state.activeId} />}
         {state.items.map((desktop, index) => <div className="desktop-slot" key={desktop.id}>
           <button id={`desktop-tab-${desktop.id}`} data-desktop-id={desktop.id} className={`desktop-tab ${desktop.id === state.activeId ? 'on' : ''} ${dropDesktopId === desktop.id ? 'drop-target' : ''}`} role="tab" aria-selected={desktop.id === state.activeId}
             aria-controls={`desktop-panel-${desktop.id}`} tabIndex={desktop.id === state.activeId ? 0 : -1}
@@ -275,7 +282,10 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
               else return;
               e.preventDefault(); select(state.items[next].id);
               list.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
-            }}><span className="desktop-number">{index + 1}</span><span>{desktop.name}</span></button>
+            }}>
+            {desktop.id === state.activeId && <span data-glass-highlight="" aria-hidden="true" />}
+            <span className="desktop-number">{index + 1}</span><span>{desktop.name}</span>
+          </button>
         </div>)}
       </div>
       <button className="desktop-add" aria-label="新しいワークスペース" title={altKeys ? '新しいワークスペース (Alt+Shift+N)' : '新しいワークスペース'} onClick={create}><Icon name="plus-square" /></button>

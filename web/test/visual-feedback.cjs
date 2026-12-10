@@ -168,6 +168,18 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
   const checkTerminalClipboard = process.env.TERMINAL_CLIPBOARD_CHECK && scene.name==='terminal-target'
    ? await require('./terminal-clipboard.cjs')(page) : null;
   await page.goto(`http://127.0.0.1:${testPort}/`);await page.locator('.xterm').first().waitFor();await page.waitForTimeout(2800);
+  if (process.env.GLASS_CHECK && ['desktop-controls', 'mobile-panels'].includes(scene.name)) {
+   const toolbar = page.getByRole('toolbar', { name: 'ワークスペースの操作' });
+   await toolbar.locator('canvas').first().waitFor({ state: 'attached' });
+   await page.waitForFunction(el => el.hasAttribute('data-glass-ready'), await toolbar.elementHandle());
+   await toolbar.getByRole('button').first().focus();
+   await page.keyboard.press('ArrowRight');
+   const search = toolbar.getByRole('button', { name: scene.touch ? '探す' : '探す・操作', exact: true });
+   assert.ok(await search.evaluate(el => el === document.activeElement), 'arrow key moves to search inside the glass toolbar');
+   await page.keyboard.press('Enter');
+   await page.getByRole('dialog', { name: '探す・操作', exact: true }).waitFor();
+   await page.keyboard.press('Escape');
+  }
   if(mockDesktop) await page.evaluate(() => {
    // The Playwright wrapper inherits the WebSocket methods that noVNC checks on the prototype.
    const proto = WebSocket.prototype;
@@ -326,6 +338,15 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
    }
    if(scene.action==='project'){
     const dialog=page.getByRole('dialog',{name:'プロジェクトを開く'});
+    const modes=dialog.getByRole('radiogroup',{name:'プロジェクトの開き方'});
+    const existing=modes.getByRole('radio',{name:'既存のフォルダー'});
+    await existing.click();
+    await dialog.getByRole('textbox',{name:'フォルダーのパス'}).waitFor();
+    await existing.focus();
+    await existing.press('ArrowLeft');
+    const create=modes.getByRole('radio',{name:'新しく作る'});
+    assert.equal(await create.getAttribute('aria-checked'),'true','arrow key changes project mode');
+    assert.ok(await create.evaluate(el=>el===document.activeElement),'arrow navigation keeps focus on the selected mode');
     const launch=dialog.locator('button[type="submit"][data-glass-host]');
     assert.ok(await launch.isDisabled(),'a new project needs a name before launch');
     await dialog.getByRole('textbox',{name:'プロジェクト名'}).fill('atlas-web');
@@ -422,7 +443,13 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
    while(activeTerminals!==splitTerminals() && Date.now()<splitDeadline)await page.waitForTimeout(20);
    assert.equal(activeTerminals,splitTerminals(),'only visible split panels retain websocket connections '+JSON.stringify(terminalTransports.map(t=>({window:t.window,remote:t.remote,closes:t.closeEvents||0}))));
    await page.setViewportSize({width:900,height:1024});await page.waitForTimeout(150);
-   for(const target of await page.locator('.editorbar-actions .icon-btn:visible, .tile:visible .tab-close:visible, .tile:visible .strip-btn:visible, .workspace-sidebar-button').all()){ const box=await target.boundingBox();assert.ok(box.width>=44 && box.height>=44,'tablet touch target '+JSON.stringify(box)); }
+   const touchTargets = await page.locator('.editorbar-actions .icon-btn:visible, .tile:visible .tab-close:visible, .tile:visible .strip-btn:visible, .workspace-sidebar-button')
+    .evaluateAll(elements => elements.map(element => {
+     const { width, height } = element.getBoundingClientRect();
+     return { width, height };
+    }));
+   assert.ok(touchTargets.length > 0, 'tablet controls are visible');
+   for (const box of touchTargets) assert.ok(box.width >= 44 && box.height >= 44, 'tablet touch target '+JSON.stringify(box));
    // タブレットの狭い 1 パネル表示では、見出しのチップ『他 3 パネル』がパレットの『タブ』を開く
    await page.locator('.tile:visible').getByRole('button',{name:'他 3 パネル',exact:true}).click();
    const palette=page.getByRole('dialog',{name:'探す・操作',exact:true});

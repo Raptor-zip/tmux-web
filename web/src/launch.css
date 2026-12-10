@@ -1,11 +1,26 @@
-/* Device selection and connection recovery share the same launch surface. */
+/* The startup card picks up the same ice-blue and violet as the workspace. */
 .startup-screen, .placeholder:has(> .device-start) {
+  --launch-base: #e8e9fa;
+  --launch-mist: #b3deec;
+  --launch-violet: #c7bdf3;
   display: flex;
   align-items: center;
   padding: clamp(12px, 4vw, 48px);
-  background-color: var(--bg);
-  background-image: radial-gradient(var(--border-strong) .7px, transparent .8px);
-  background-size: 18px 18px;
+  background:
+    radial-gradient(ellipse at 12% 95%, var(--launch-mist), transparent 56%),
+    radial-gradient(ellipse at 95% 10%, var(--launch-violet), transparent 50%),
+    var(--launch-base);
+}
+@media (prefers-color-scheme: dark) {
+  .startup-screen, .placeholder:has(> .device-start) {
+    --launch-base: #18192b;
+    --launch-mist: #163b54;
+    --launch-violet: #3b315c;
+  }
+}
+.placeholder:has(> .device-start) {
+  border-radius: var(--panel-radius);
+  background: color-mix(in srgb, var(--launch-base) 80%, transparent);
 }
 .startup-screen {
   height: var(--app-height, 100dvh);
@@ -17,79 +32,93 @@
   margin: auto;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--material-edge);
-  border-radius: var(--sheet-radius);
-  box-shadow: var(--surface-shadow);
-  background: var(--paper);
+  border: 1px solid color-mix(in srgb, var(--paper) 70%, transparent);
+  border-radius: 25px;
+  box-shadow: 0 22px 65px -22px #24214c6b, 0 2px 8px #24214c17;
+  background: #23354e url('/glass-current.webp') center / cover;
   text-align: start;
   color: var(--fg);
 }
-.launch-content { padding: clamp(18px, 3vw, 30px); }
+.launch-content { padding: clamp(18px, 3vw, 28px); background: color-mix(in srgb, var(--paper) 96%, transparent); }
 .launch-content h1, .launch-content h2 {
-  font-size: clamp(20px, 3.5vw, 27px);
-  letter-spacing: -.055em;
+  font-size: clamp(21px, 3.5vw, 27px);
+  letter-spacing: -.045em;
   line-height: 1.45;
   margin: 0;
 }
 .launch-content p { margin: 7px 0 0; color: var(--fg-dim); line-height: 1.65; }
 .launch-content .inline-error { color: var(--red); overflow-wrap: anywhere; }
-.launch-content .workspace-brand { margin-bottom: 18px; color: var(--fg); }
-.workspace-loading .reconnect, .device-start .ghost { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
-.workspace-loading .reconnect { margin-top: 18px; }
+.launch-content .workspace-brand { margin-bottom: 16px; color: var(--fg); }
 .workspace-loading a { display: block; margin-top: 12px; color: var(--accent); }
-.device-start .ghost { color: var(--fg-dim); }
-.device-start-list { gap: 8px; margin: 22px 0 12px; }
+.device-start-list { gap: 8px; margin: 18px 0 0; }
 .device-start .device-start-option {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
-  border-radius: 10px;
+  min-height: 60px;
+  padding: 9px 12px;
+  border-radius: 13px;
 }
-.launch-device-icon { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 9px; background: var(--bg-selected); color: var(--accent); }
+.launch-device-icon { display: grid; place-items: center; width: 35px; height: 35px; border-radius: 10px; background: var(--bg-selected); color: var(--accent); }
 .launch-device-name { display: grid; gap: 3px; }
 .launch-device-name small { font-family: var(--mono); }
 .device-start-option > svg { color: var(--fg-faint); width: 15px; }
 
-/* Three offset split panes form the same silhouette as the toolbar mark. */
+/* The button samples these curved bands for its clear material. */
+.launch-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: linear-gradient(120deg, #0d153b86, #1922448c);
+}
+
+/* A curved light field and an exploded three-pane terminal illustration. */
 .workspace-art {
   position: relative;
-  height: clamp(105px, 16vh, 165px);
+  height: clamp(116px, 20vh, 178px);
   isolation: isolate;
   overflow: hidden;
-  background: radial-gradient(ellipse at 72% 114%, #9480da, transparent 56%),
-    linear-gradient(110deg, #2a243e, #504272 62%, #756995);
+  background: linear-gradient(135deg, #18253c0d, #24183c30);
 }
 .art-grid {
   position: absolute;
-  inset: -100%;
-  transform: rotate(-17deg) skewX(16deg);
-  background-image: linear-gradient(#f6edff16 1px, transparent 1px), linear-gradient(90deg, #f6edff16 1px, transparent 1px);
-  background-size: 23px 23px;
+  inset: 65% -18% -92%;
+  transform: perspective(100px) rotateX(44deg) rotate(-8deg);
+  background-image: linear-gradient(#e4efff26 1px, transparent 1px), linear-gradient(90deg, #e4efff20 1px, transparent 1px);
+  background-size: 19px 19px;
 }
 .art-pane {
   position: absolute;
-  left: calc(50% - 59px);
+  left: calc(50% - 80px);
   top: calc(50% - 37px);
-  width: 124px;
-  height: 76px;
-  transform: rotate(-13deg) skewX(12deg);
-  border: 1px solid #ece5ff;
-  border-radius: 8px;
-  box-shadow: 2px 7px 14px #1813234d;
+  width: 136px;
+  height: 80px;
+  transform: rotate(-13deg) skewX(10deg);
+  border: 1px solid #dffbffb3;
+  border-radius: 12px;
+  box-shadow: 2px 9px 14px #14283e38, inset 1px 1px 2px #ffffffa6, inset -1px -2px 2px #bddaff70;
 }
-.art-pane-back { margin: -14px 0 0 20px; background: #c6b6e6; }
-.art-pane-mid { margin: -6px 0 0 10px; background: #8d79b5; }
+.art-pane-back {
+  margin: -18px 0 0 26px;
+  background: linear-gradient(140deg, #87e9ec99, #34889e99 50%, #b2e1ebcc 87%, #ffffff);
+}
+.art-pane-mid {
+  margin: -9px 0 0 13px;
+  background: linear-gradient(155deg, #f2cffbb3, #a48dd1b3 47%, #a9b6e3bf 72%, #faf1ff);
+}
 .art-pane-front {
-  background: linear-gradient(90deg, #302b40 64%, #aba0c4 64%, #aba0c4 65%, transparent 65%),
-    linear-gradient(#625674 49%, #afa4c5 49%, #afa4c5 51%, #897998 51%);
-  color: #d4c5ff;
+  background:
+    linear-gradient(162deg, #ffffff6b, transparent 24%, #c9ecff30 26%, transparent 34%, #929dd42b 73%, #ffffff5c),
+    linear-gradient(90deg, #25395ca8 64%, #e0f2ffab 64%, #e0f2ffab 65%, transparent 65%),
+    linear-gradient(#8baac180 49%, #d7e5fab3 49%, #d7e5fab3 51%, #908cc180 51%);
+  color: #edffff;
 }
-.art-pane b { position: absolute; left: 12px; top: 12px; font: bold 20px var(--mono); }
-.art-pane i { position: absolute; left: 28px; top: 29px; width: 14px; height: 3px; background: #cbe6d8; }
+.art-pane b { position: absolute; left: 14px; top: 17px; font: bold 23px var(--mono); }
+.art-pane i { position: absolute; left: 32px; top: 37px; width: 14px; height: 3px; background: #c6fff4; }
 @media (max-height: 520px) {
   .workspace-art { height: 74px; }
-  .art-pane { scale: .7; }
+  .art-pane { scale: .67; }
+  .launch-actions { padding: 8px; }
 }
