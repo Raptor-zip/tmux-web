@@ -135,6 +135,18 @@ export function createWorkspaceStore({ open, storage, prepareSeed = values => va
       queueMicrotask(() => { seal(); send(); });
     },
     start() { if (!running) { running = true; connect(); } },
+    wake() {
+      if (!running) return;
+      if (socket && socket.readyState === socket.OPEN) {
+        if (responseTimer === undefined) {
+          probe();
+          if (socket) {
+            clearTimeout(responseTimer);
+            responseTimer = setTimeout(connect, 2000);
+          }
+        }
+      } else if (!socket || socket.readyState !== socket.CONNECTING) connect();
+    },
     reconnect() { if (running) connect(); },
     stop() { running = false; clearTimeout(retry); retire(); publish({ connected: false }); },
   };

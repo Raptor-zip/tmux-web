@@ -25,7 +25,7 @@ export default function Desktops() {
   const sync = useWorkspaceStatus();
   useEffect(() => {
     workspaceStore.start();
-    const wake = () => { if (document.visibilityState !== 'hidden') workspaceStore.reconnect(); };
+    const wake = () => { if (document.visibilityState !== 'hidden') workspaceStore.wake(); };
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
     return () => {
