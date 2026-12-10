@@ -1,0 +1,229 @@
+/* Native dialogs share an opaque frame. Their bodies retain independent scrolling. */
+.app-modal, .file-browser, .switcher, .tab-sheet, .ctxmenu, .screen-viewer:not(.screen-tab-view, :fullscreen) {
+  background: var(--bg-1);
+  border-color: var(--border-strong);
+  border-radius: var(--sheet-radius);
+  box-shadow: var(--surface-shadow);
+}
+.app-modal::backdrop, .file-browser::backdrop, .switcher::backdrop, .tab-sheet::backdrop, .modal-backdrop {
+  background: rgb(15 15 35 / 54%);
+}
+.app-modal-head, .file-header, .tsheet-head, .desktop-compact-head {
+  background: var(--paper);
+  border-color: var(--border);
+}
+.app-modal-head {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  padding: 12px 20px;
+}
+.app-modal-head h2, .file-header strong, .tsheet-head h2 {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -.025em;
+  font-weight: 680;
+}
+.app-modal-head .icon-btn, .tsheet-head .icon-btn, .sw-dismiss {
+  border-radius: 50%;
+  color: var(--fg-dim);
+  background: var(--bg-2);
+}
+.dialog-content { padding: 20px; }
+.approval-command, .approval-detail, .dialog-input, .remote-control-content textarea, .text-copy-text {
+  border-color: var(--border);
+  border-radius: var(--control-radius);
+}
+.approval-command, .approval-detail, .dialog-input { background: var(--paper); }
+.device-row {
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+}
+.device-row + .device-row { margin-top: 6px; }
+.device-row + form { margin-top: 18px; }
+.project-modes, .settings-choice {
+  padding: 3px;
+  gap: 3px;
+  background: var(--bg-2);
+  border: 0;
+  border-radius: var(--control-radius);
+}
+.project-modes button, .settings-choice button {
+  border: 0;
+  border-radius: calc(var(--control-radius) - 3px);
+  background: transparent;
+  color: var(--fg-dim);
+}
+.project-modes button.on, .settings-choice button.on {
+  background: var(--paper);
+  color: var(--accent);
+  box-shadow: var(--panel-shadow);
+}
+.recent-row { border-radius: var(--control-radius); }
+
+/* Search and commands */
+.sw-header {
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--paper);
+}
+.sw-header > svg { flex: none; color: var(--accent); }
+.switcher .sw-header .sw-input {
+  padding: 8px 2px;
+  border: 0;
+  min-height: 38px;
+  color: var(--fg);
+  background: transparent;
+  border-radius: 4px;
+  font-size: 16px;
+}
+.sw-header .sw-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sw-input::placeholder { color: var(--fg-faint); }
+.sw-dismiss { margin-right: 0; }
+.sw-scopes { padding-inline: 14px; gap: 6px; background: var(--paper); }
+.sw-scope { border: 1px solid transparent; border-radius: 7px; font-weight: 600; }
+.sw-scope[aria-pressed="true"] { color: var(--accent); border-color: var(--border); background: var(--bg-selected); }
+.sw-filter { font-weight: 450; }
+.sw-list { padding: 6px 8px; }
+.sw-section, .ctxmenu .ctx-heading { color: var(--fg-faint); font-weight: 650; }
+.sw-row { min-height: 36px; padding-inline: 10px; border-radius: 8px; }
+.sw-row[aria-selected="true"] {
+  color: var(--fg);
+  background: var(--bg-selected);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.sw-hint, .sw-foot kbd, .shortcuts-table kbd {
+  font: 11px/1.5 var(--mono);
+  color: var(--fg-dim);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  background: var(--paper);
+}
+.sw-foot { background: var(--bg-2); }
+.ctxmenu { padding: 6px; border-radius: var(--panel-radius); }
+.ctxmenu .ctx-title { font-size: 13px; padding: 6px 10px 9px; color: var(--fg); font-weight: 650; border-color: var(--border); }
+.ctxmenu .ctx-heading { padding-inline: 10px; }
+.ctxmenu hr { margin-inline: 4px; border-color: var(--border); }
+.ctxmenu button, .ctxmenu button:focus-visible { border-radius: 7px; }
+.ctxmenu button:is(:focus-visible, .ctx-open), .ctxmenu button:hover:not(:disabled) { background: var(--bg-selected); color: var(--accent); }
+
+/* Settings group their editable values below a named section. */
+.settings-body { padding: 0 18px 18px; }
+.settings-body section { padding: 6px 0 2px; border: 0; }
+.settings-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 8px;
+  font-size: 13px;
+  color: var(--fg);
+}
+.settings-body h3 svg { width: 16px; height: 16px; color: var(--accent); }
+.settings-row {
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+}
+.settings-row + .settings-row { border-top: 0; }
+.settings-body h3 + .settings-row { border-radius: var(--control-radius) var(--control-radius) 0 0; }
+.settings-body .settings-row:last-child { border-radius: 0 0 var(--control-radius) var(--control-radius); }
+.settings-body h3 + .settings-row:last-child { border-radius: var(--control-radius); }
+.settings-label { gap: 4px; }
+.settings-label > :first-child { font-weight: 600; }
+.settings-choice button + button { margin-left: 0; }
+.settings-switch.on { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
+.settings-switch.on::before { background: var(--primary-text); }
+.settings-value, .file-root { font-family: var(--mono); }
+
+/* The file path belongs to the heading. Keep the toolbar and the document canvas distinct. */
+.file-header { gap: 10px; padding: 12px 16px; }
+.file-header-icon, .file-kind {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--fg-dim);
+  background: var(--bg-2);
+}
+.file-header-icon, .file-kind.folder { background: var(--bg-selected); color: var(--accent); }
+.file-heading { display: grid; flex: 1; min-width: 0; }
+.file-root { color: var(--fg-dim); font-size: 11px; }
+.file-list-pane { background: var(--paper); }
+.file-browser .file-breadcrumbs { padding: 8px 10px 2px; }
+.file-breadcrumbs .btn:not(.primary, .danger, .ghost) { background: transparent; border-color: transparent; color: var(--accent); }
+.file-breadcrumbs .btn + .btn { position: relative; margin-inline-start: 8px; }
+.file-breadcrumbs .btn + .btn::before { content: '/'; position: absolute; left: -9px; color: var(--fg-faint); }
+.file-transfer-actions { padding: 4px 10px 8px; }
+.file-controls { padding: 8px 10px; background: var(--bg-1); border-block: 1px solid var(--border); }
+.file-list { padding: 4px; }
+.file-list .file-row { border: 0; border-radius: 8px; padding-inline: 8px; }
+.file-list .file-row.selected { background: var(--bg-selected); box-shadow: inset 3px 0 var(--accent); }
+.file-name { font-weight: 550; }
+.file-note { padding: 8px 12px; }
+.file-preview { background: var(--bg-2); }
+.file-preview-header { background: var(--bg-1); }
+.file-text { border-radius: var(--control-radius); }
+.file-empty { display: grid; justify-items: center; gap: 10px; font-size: 13px; text-align: center; }
+.file-empty svg { width: 32px; height: 32px; color: var(--fg-faint); stroke-width: 1.4; }
+
+/* Remote display controls and messages sit outside the framebuffer. */
+.screen-viewer .desktop-popover {
+  border-radius: var(--panel-radius);
+  background: var(--bg-1);
+  border-color: var(--border);
+  box-shadow: var(--surface-shadow);
+}
+.desktop-clipboard textarea, .desktop-settings-fields select {
+  border: 1px solid var(--border-strong);
+  border-radius: var(--control-radius);
+  background: var(--paper);
+  color: var(--fg);
+}
+.desktop-popover .screen-controls { background: transparent; padding-inline: 0; }
+.desktop-viewer .desktop-message {
+  background: var(--bg-2);
+  overflow: auto;
+  align-items: safe center;
+}
+.desktop-viewer .desktop-message-content {
+  max-width: min(420px, 100%);
+  padding: 18px;
+  border-radius: var(--panel-radius);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  box-shadow: var(--panel-shadow);
+}
+.desktop-message-content > svg { color: var(--accent); }
+.screen-presets { border-radius: var(--control-radius); padding: 4px 8px 8px; }
+.screen-preset { padding-inline: 8px; border-radius: 6px; accent-color: var(--accent); }
+.screen-preset:has(input:checked) { background: var(--bg-selected); color: var(--fg); }
+.screen-preset-current { border: 0; color: var(--accent); font-weight: 600; }
+.screen-input-bar .key.modifier[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+
+.tsheet-body { min-height: 0; padding: 12px max(12px, var(--safe-right)) 12px max(12px, var(--safe-left)); }
+.tsheet-top button, .tsheet-ws { background: var(--paper); border-color: var(--border); border-radius: var(--control-radius); }
+.tsheet-ws.on { color: var(--accent); background: var(--bg-selected); }
+.tsheet-panel ul { border: 1px solid var(--border); border-radius: var(--control-radius); overflow: hidden; background: var(--paper); }
+.tsheet-row:last-child { border-bottom: 0; }
+.tsheet-tab[aria-current="true"] { background: var(--bg-selected); box-shadow: inset 3px 0 var(--accent); }
+
+@media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
+  .app-modal-head { padding: 7px 10px 7px 16px; }
+  .file-browser, .tab-sheet { border-radius: var(--sheet-radius) var(--sheet-radius) 0 0; }
+  .desktop-backdrop .desktop-viewer:not(:fullscreen) { border-radius: 0; }
+  .settings-body { padding-inline: 12px; }
+  .desktop-shell.phone .switcher { border-radius: var(--sheet-radius) var(--sheet-radius) 0 0; }
+  .sw-row, .sw-scope { min-height: 44px; }
+  .sw-scope { padding-inline: 8px; white-space: nowrap; }
+  .sw-filter { flex: none; }
+  .sw-header .sw-input { min-height: 44px; }
+  .file-header { padding: 8px 12px; }
+}

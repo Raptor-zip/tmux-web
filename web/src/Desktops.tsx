@@ -1,3 +1,4 @@
+import { WorkspaceArtwork, WorkspaceBrand } from './components/WorkspaceBrand';
 import { ContextMenu } from './components/ContextMenu';
 import { buildMenu, type DesktopContext } from './commands';
 import { DESKTOP_MENU } from './menus';
@@ -34,12 +35,23 @@ export default function Desktops() {
       workspaceStore.stop();
     };
   }, []);
-  if (!sync.ready) return <div className="workspace-loading" role="status">
-    <p>{connection.unauthorized ? 'Tailscale認証を確認してください。' : 'ワークスペースの配置を同期しています…'}</p>
-    <p>{sync.error}</p>
-    {connection.unauthorized && connection.authUrl && <a href={connection.authUrl}>接続先を開く</a>}
-    <button className="btn" onClick={() => workspaceStore.reconnect()}>再接続</button>
-  </div>;
+  if (!sync.ready) return <main className="startup-screen">
+    <section className="workspace-loading">
+      <WorkspaceArtwork />
+      <div className="launch-content">
+        <WorkspaceBrand />
+        <h1>ワークスペースに接続</h1>
+        <div role="status">
+          <p>{connection.unauthorized ? 'Tailscale認証を確認してください。' : 'ワークスペースの配置を同期しています…'}</p>
+          {sync.error && <p className="inline-error">{sync.error}</p>}
+        </div>
+        {connection.unauthorized && connection.authUrl && <a href={connection.authUrl}>接続先を開く</a>}
+        <button className="btn primary reconnect" onClick={() => workspaceStore.reconnect()}>
+          <Icon name="refresh" />再接続
+        </button>
+      </div>
+    </section>
+  </main>;
   return <SyncedDesktops connection={connection} />;
 }
 
@@ -232,6 +244,7 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
   return <div className={shellClass}>
     {hideHeader && <div className="head-reveal" aria-hidden="true" onPointerDown={() => setHeaderShown(true)} />}
     <header className="desktop-bar" ref={bar}>
+      <WorkspaceBrand />
       <span className="bar-slot" ref={setLeadSlot} />
       {phoneHead && <span className="bar-slot" ref={setPhoneSlot} />}
       <div className="desktop-tabs" role="tablist" aria-label="ワークスペース" ref={list} onScroll={cancelPress}>

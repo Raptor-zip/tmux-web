@@ -106,7 +106,7 @@ export function Settings({ versions, onOpenShortcuts, onClose }: {
   return <Modal title="表示と接続" className="settings-modal" onClose={onClose}>
     <div className="settings-body">
       <section aria-labelledby={`${fontId}-section`}>
-        <h3 id={`${fontId}-section`}>表示</h3>
+        <h3 id={`${fontId}-section`}><Icon name="screen" />表示</h3>
         <Row id={fontId} label="文字サイズ" hint="端末の上で Ctrl+ホイールでも変えられます" control={
           <div className="settings-stepper" role="group" aria-labelledby={fontId}>
             <button type="button" className="btn" aria-label="文字を小さく" disabled={fontSize <= FONT_SIZE.min}
@@ -133,7 +133,7 @@ export function Settings({ versions, onOpenShortcuts, onClose }: {
         <Switch label="横持ちで見出しを隠す" hint="横持ちのスマホで端末を広く使います。画面の上端をタップするか、上へフォーカスを移すと戻ります" checked={hideHeader} onChange={setHideHeader} />
       </section>
       <section aria-labelledby={`${fontId}-input`}>
-        <h3 id={`${fontId}-input`}>入力</h3>
+        <h3 id={`${fontId}-input`}><Icon name="keyboard" />入力</h3>
         <Choice<InputBarMode> label="入力行" hint="自動：タッチ操作の端末と狭い画面で出します" value={inputBar} options={INPUT_BAR} onChange={setInputBar} />
         <Switch label="Alt ショートカットを使う" hint="オフにすると、Alt キーの組み合わせはすべて端末にそのまま届きます"
           checked={altKeys} onChange={setAltKeys} />
@@ -142,7 +142,7 @@ export function Settings({ versions, onOpenShortcuts, onClose }: {
         } />
       </section>
       <section aria-labelledby={`${fontId}-conn`}>
-        <h3 id={`${fontId}-conn`}>接続</h3>
+        <h3 id={`${fontId}-conn`}><Icon name="switch" />接続</h3>
         <Choice<"mirror" | "direct"> label="接続方式" hint={modeHint} value={mode} options={MODES} onChange={next => setConfirm({
           kind: 'confirm',
           title: `接続方式を『${MODES.find(m => m.value === next)!.label}』に切り替えますか？`,
@@ -153,7 +153,7 @@ export function Settings({ versions, onOpenShortcuts, onClose }: {
         })} />
       </section>
       <section aria-labelledby={`${fontId}-app`}>
-        <h3 id={`${fontId}-app`}>アプリ</h3>
+        <h3 id={`${fontId}-app`}><Icon name="grid" />アプリ</h3>
         <Row id={`${fontId}-install`} label="アプリとして追加"
           hint={install.installed ? 'アプリとして開いています' : '専用ウィンドウで開き、アプリ一覧やDockから起動できます'}
           control={!install.installed && <button type="button" className="btn"

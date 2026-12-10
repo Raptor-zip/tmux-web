@@ -3,7 +3,7 @@ import { desktopKey, type DesktopLayoutRegistry } from './desktops';
 import { Devices } from './components/Devices';
 import { DeviceStart } from './components/DeviceStart';
 import { deviceOf } from './devices';
-import { ProjectStart, ResumeConversation } from './components/ProjectStart';
+import { ProjectDialog } from './components/ProjectDialog';
 import { ApprovalBanner, ApprovalDialog, approvalKey, useApproval } from './components/Approval';
 import { UpdateBanner, useStaleBuild } from './components/UpdateBanner';
 import { isApprovalId } from './approval-notifications';
@@ -191,7 +191,6 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   useEffect(() => {
     if (!active || !device) return;
     document.documentElement.style.removeProperty('--accent');
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#1a1b26');
     document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', device.name);
     // ホスト変更や設定変更の後も同じ URL の古いアイコンを使わせない。
     for (const rel of ['icon', 'apple-touch-icon', 'manifest']) {
@@ -1911,8 +1910,8 @@ export default function App({ workspaceId, workspaceName, active, connection, de
       {textCopyPane && <TextCopy pane={textCopyPane} onClose={() => setTextCopyPane(null)}
         onCopied={(lines) => toast(`${lines} 行をコピーしました`, 'info')} onError={(text) => toast(text)} />}
 
-      {resumeOpen && <ResumeConversation deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} onClose={() => setResumeOpen(false)} onStarted={projectStarted} />}
-      {projectMode && <ProjectStart deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} initialMode={projectMode} onClose={() => setProjectMode(null)} onStarted={projectStarted} />}
+      {resumeOpen && <ProjectDialog mode="resume" deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} onClose={() => setResumeOpen(false)} onStarted={projectStarted} />}
+      {projectMode && <ProjectDialog mode={projectMode} deviceId={activeDevice.id} deviceName={activeDevice.name} home={home} onClose={() => setProjectMode(null)} onStarted={projectStarted} />}
       {active && staleBuild && <UpdateBanner />}
       {active && approval.pending && !approvalOpen && <ApprovalBanner pending={approval.pending} onOpen={openApproval} />}
       {approvalOpen && approval.pending && <ApprovalDialog key={approvalKey(approval.pending)} pending={approval.pending} secure={approval.secure}

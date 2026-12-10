@@ -891,6 +891,27 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-head">
+        <div className="sidebar-head-row">
+          <h2>端末一覧</h2>
+          <button
+            className="btn sidebar-new"
+            aria-haspopup="menu"
+            disabled={!selected}
+            onClick={(e) => selected && onNewMenu(selected.id, below(e.currentTarget))}
+          >
+            <Icon name="plus" /> 新規 <Icon name="chevron-down" />
+          </button>
+          <button
+            className="icon-btn sidebar-menu"
+            aria-label="一覧の操作"
+            title="一覧の操作"
+            aria-haspopup="menu"
+            onClick={(e) => openListMenu(below(e.currentTarget))}
+          >
+            <Icon name="more" />
+          </button>
+          <button className="icon-btn sidebar-close" aria-label="一覧を閉じる" title="一覧を閉じる (Alt+B)" onClick={onClose}><Icon name="close" /></button>
+        </div>
         <div className="filter-wrap">
           <Icon name="search" />
           <input
@@ -911,26 +932,6 @@ export function Sidebar({
               <Icon name="close" />
             </button>
           )}
-        </div>
-        <div className="sidebar-head-row">
-          <button
-            className="btn sidebar-new"
-            aria-haspopup="menu"
-            disabled={!selected}
-            onClick={(e) => selected && onNewMenu(selected.id, below(e.currentTarget))}
-          >
-            <span aria-hidden="true">＋</span> 新規 <Icon name="chevron-down" />
-          </button>
-          <button
-            className="icon-btn sidebar-menu"
-            aria-label="一覧の操作"
-            title="一覧の操作"
-            aria-haspopup="menu"
-            onClick={(e) => openListMenu(below(e.currentTarget))}
-          >
-            <Icon name="more" />
-          </button>
-          <button className="icon-btn sidebar-close" aria-label="一覧を閉じる" title="一覧を閉じる (Alt+B)" onClick={onClose}><Icon name="close" /></button>
         </div>
       </div>
 

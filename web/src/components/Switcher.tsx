@@ -273,6 +273,7 @@ export function Switcher({ items, tabGroups, commands, approval, initialScope = 
         if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose();
       }}>
       <div className="sw-header">
+        <Icon name="search" />
         <input
           className="sw-input"
           ref={inputRef}

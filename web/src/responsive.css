@@ -84,9 +84,9 @@
 :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .xterm-helper-textarea), select, textarea:not(.xterm-helper-textarea)) {
   appearance: none;
   color: var(--fg);
-  background-color: var(--bg);
+  background-color: var(--paper);
   border: 1px solid var(--border-strong);
-  border-radius: 0;
+  border-radius: var(--control-radius);
   padding: 8px 10px;
   font-family: var(--sans);
   font-size: 13px;
@@ -94,8 +94,8 @@
   box-shadow: none;
 }
 :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .xterm-helper-textarea), select) { min-height: 34px; }
-:root select {
-  padding-right: 32px;
+:root select:not([multiple]) {
+  padding-inline-end: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a9b1d6' stroke-width='1.5'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
@@ -134,7 +134,7 @@
   :root :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], .xterm-helper-textarea), select, textarea:not(.xterm-helper-textarea)) { font-size: 16px; min-height: 44px; }
 }
 @media (forced-colors: active) {
-  :root select, :root input[type="checkbox"] { appearance: auto; background-image: none; }
+  :root select:not([multiple]), :root input[type="checkbox"] { appearance: auto; background-image: none; }
 }
 
 .sidebar { position:relative; min-width:0; }

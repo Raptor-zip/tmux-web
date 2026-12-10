@@ -232,8 +232,11 @@ export function FileBrowser({ paneId, deviceName, onClose }: { paneId: string; d
           if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) onClose();
         }}>
         <header className="file-header">
-          <strong>{deviceName} のファイル</strong>
-          <span className="file-root" title={listing?.root}>{listing?.root ?? '作業フォルダー'}</span>
+          <span className="file-header-icon"><Icon name="folder" /></span>
+          <div className="file-heading">
+            <strong>{deviceName} のファイル</strong>
+            <span className="file-root" title={listing?.root}>{listing?.root ?? '作業フォルダー'}</span>
+          </div>
           <button ref={closeButton} className="btn" onClick={onClose}>閉じる</button>
         </header>
         <div className="file-columns">
@@ -277,7 +280,7 @@ export function FileBrowser({ paneId, deviceName, onClose }: { paneId: string; d
               {items.map((entry) => (
                 <button key={entry.path} data-file-path={entry.path} className={`file-row ${selected?.path === entry.path ? 'selected' : ''}`}
                   disabled={entry.directory && busy} onClick={() => entry.directory ? navigate(entry.path) : preview(entry)}>
-                  <span className="file-kind" aria-hidden="true">{entry.directory ? <Icon name="folder" /> : entry.mime.startsWith('image/') ? <Icon name="image" /> : entry.mime.startsWith('video/') ? <Icon name="video" /> : entry.mime.startsWith('audio/') ? <Icon name="audio" /> : <Icon name="file" />}</span>
+                  <span className={entry.directory ? 'file-kind folder' : 'file-kind'} aria-hidden="true">{entry.directory ? <Icon name="folder" /> : entry.mime.startsWith('image/') ? <Icon name="image" /> : entry.mime.startsWith('video/') ? <Icon name="video" /> : entry.mime.startsWith('audio/') ? <Icon name="audio" /> : <Icon name="file" />}</span>
                   <span className="file-details"><span className="file-name">{entry.name}</span>
                     <span className="file-meta">{entry.directory ? 'フォルダー' : formatSize(entry.size)} · {new Date(entry.modified).toLocaleString('ja-JP')}</span>
                   </span>
@@ -309,7 +312,7 @@ export function FileBrowser({ paneId, deviceName, onClose }: { paneId: string; d
                   </> : selected.mime === 'text/plain' ? <TextPreview key={url} url={url} onError={error => { if (previewVersion === requestId.current) setPreviewError(error.message); }} />
                   : <p>この形式はダウンロードして開いてください。</p>}
               </div>}
-            </> : <p className="file-empty">ファイルを選ぶとここに表示します。</p>}
+            </> : <p className="file-empty"><Icon name="file" />ファイルを選ぶとここに表示します。</p>}
           </section>
         </div>
       </dialog>

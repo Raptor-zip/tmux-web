@@ -308,9 +308,6 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
   if(phase==='after' && process.env.FORM_CHECK){
    assert.doesNotMatch(await page.title(),/tmux[ -]?web/i,'product name removed from browser title');
    assert.equal(await page.locator('.brand').count(),0,'no redundant sidebar brand');
-   assert.deepEqual(await page.locator('body *:visible').evaluateAll(elements=>elements.filter(el=>{
-    const s=getComputedStyle(el);return [s.borderTopLeftRadius,s.borderTopRightRadius,s.borderBottomLeftRadius,s.borderBottomRightRadius].some(v=>parseFloat(v)!==0);
-   }).map(el=>el.className)),[],'all visible UI corners are square');
    for(const select of await page.locator('select:visible').all()){
     const style=await select.evaluate(el=>({appearance:getComputedStyle(el).appearance,arrow:getComputedStyle(el).backgroundImage,height:el.getBoundingClientRect().height}));
     assert.equal(style.appearance,'none');assert.notEqual(style.arrow,'none');assert.ok(style.height>=(scene.width<=1024?44:34));
@@ -328,6 +325,11 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
     await page.waitForTimeout(150);
    }
    if(scene.action==='project'){
+    const dialog=page.getByRole('dialog',{name:'プロジェクトを開く'});
+    const launch=dialog.locator('button[type="submit"][data-glass-host]');
+    assert.ok(await launch.isDisabled(),'a new project needs a name before launch');
+    await dialog.getByRole('textbox',{name:'プロジェクト名'}).fill('atlas-web');
+    assert.ok(await launch.isEnabled(),'a named project can be launched');
     const select=page.getByRole('combobox',{name:'テンプレート',exact:true});
     await select.focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
     assert.equal(await select.inputValue(),'node','select retains native keyboard behavior');
