@@ -75,6 +75,10 @@ const scenes=[
  {name:'tablet-two',width:900,height:1024,touch:true,sidebar:true,tree:{type:'split',id:'split1',dir:'row',ratio:.5,a:leaf(1),b:leaf(1,'spark')}},
  {name:'mobile-panels',width:390,height:844,touch:true,tree:four()},
  {name:'mobile-landscape',width:740,height:390,touch:true,tree:four()},
+ ...(process.env.PHONE_KEYBOARD_CHECK ? [
+  {name:'iphone-portrait',width:390,height:844,touch:true,tree:leaf(1)},
+  {name:'iphone-landscape',width:852,height:393,touch:true,tree:leaf(1)},
+ ] : []),
  {name:'many-tabs',width:1100,height:800,tree:leaf(1,'local',Array.from({length:11},(_,i)=>tab(i+2)))},
  {name:'terminal-selection',width:390,height:844,touch:true,tree:leaf(1,'local',[tab(2)])},
  {name:'terminal-target',width:1280,height:800,tree:leaf(1,'local',[tab(2),tab(1,'spark')])},
@@ -104,7 +108,7 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
  const results=[];
  try{
  for(const scene of scenes.filter(scene=>!process.env.SCREENS || process.env.SCREENS.split(',').includes(scene.name))){
-  const context=await browser.newContext({viewport:{width:scene.width,height:scene.height},deviceScaleFactor:1,hasTouch:!!scene.touch,reducedMotion:'reduce',colorScheme:process.env.TEST_COLOR_SCHEME||'light',locale:'ja-JP',serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:scene.width,height:scene.height},deviceScaleFactor:1,hasTouch:!!scene.touch,isMobile:scene.name.startsWith('iphone-'),reducedMotion:'reduce',colorScheme:process.env.TEST_COLOR_SCHEME||'light',locale:'ja-JP',serviceWorkers:'block'});
   await context.addInitScript(({tree,sidebar,now,keepStorage,direct})=>{Date.now=()=>now;if(direct)localStorage.setItem('tw.mode','"direct"');if(keepStorage && sessionStorage.getItem('desktop-transfer-initialized'))return;sessionStorage.setItem('desktop-transfer-initialized','1');localStorage.setItem('tw.layout',JSON.stringify(tree));localStorage.setItem('tw.sidebar',JSON.stringify(!!sidebar));localStorage.setItem('tw.serverPid','"local:501|spark:502"');localStorage.setItem('tw.focusedLeaf',JSON.stringify('panel-local-1'));},{tree:scene.tree,sidebar:scene.sidebar,now,keepStorage:!!process.env.DESKTOP_TRANSFER_CHECK,direct:!!process.env.TERMINAL_DIRECT_CHECK});
   if(process.env.TERMINAL_RENDERER)await context.addInitScript(renderer=>localStorage.setItem('tw.renderer',JSON.stringify(renderer)),process.env.TERMINAL_RENDERER);
   const page=await context.newPage();if(process.env.CONNECTION_CHECK||process.env.NO_SCREENSHOTS)page.screenshot=async()=>{};const errors=[],apiRequests=[];let terminalConnections=0;let activeTerminals=0;let releaseTerminalReady;const terminalInputs=[];const terminalTransports=[],terminalSelections=[];screenTransports=[];let workspaceState={type:'workspace',initialized:false,revision:0,values:{}};const transferTasks=[],transfers=[];page.on('pageerror',e=>errors.push(e.message));
@@ -618,6 +622,10 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
    const connections=terminalConnections;
    await page.locator('.panel-connection').getByRole('button',{name:'再接続',exact:true}).click();
    await page.waitForTimeout(100);assert.ok(terminalConnections>connections,'manual reconnect attempts target terminal');
+  }
+  if(scene.name.startsWith('iphone-')){
+   await require('./phone-keyboard.cjs')(page,{scene,out,terminalInputs,screenshots:!process.env.NO_SCREENSHOTS});
+   assert.deepEqual(errors,[],'mobile keyboard and sidebar runtime errors');
   }
   await context.close();
  }

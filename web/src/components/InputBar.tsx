@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ContextMenu, SEP, type MenuEntry } from './ContextMenu';
 import type { AttachmentResult } from '../attachments';
 
@@ -109,8 +110,9 @@ export function InputBar({ connected, waiting, always, prefix, onPaste, onSend, 
   }, [text, expanded]);
 
   const open = () => {
-    setExpanded(true);
-    requestAnimationFrame(() => input.current?.focus());
+    // iOS needs focus to happen in the tap handler to open the keyboard.
+    flushSync(() => setExpanded(true));
+    input.current?.focus({ preventScroll: true });
   };
   const close = () => {
     input.current?.blur();
@@ -143,7 +145,7 @@ export function InputBar({ connected, waiting, always, prefix, onPaste, onSend, 
     if (submit) onSend('\r');
     setText('');
     setMessage('');
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   };
 
   const pasteClipboard = async () => {
@@ -157,7 +159,7 @@ export function InputBar({ connected, waiting, always, prefix, onPaste, onSend, 
     } catch {
       setMessage('入力欄を長押しして「貼り付け」を選んでください');
     }
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   };
 
   /** キーを押しても、端末やスマホのキーボードからフォーカスを奪わない */
@@ -181,16 +183,16 @@ export function InputBar({ connected, waiting, always, prefix, onPaste, onSend, 
             onCompositionStart={() => setComposing(true)}
             onCompositionEnd={() => setComposing(false)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape' && !composing) { e.preventDefault(); close(); toggle.current?.focus(); }
+              if (e.key === 'Escape' && !composing) { e.preventDefault(); close(); toggle.current?.focus({ preventScroll: true }); }
             }}
           />
           <div className="input-draft-actions">
-            <button type="button" disabled={composing} onClick={() => void pasteClipboard()}>貼り付け</button>
+            <button type="button" disabled={composing} onPointerDown={keep} onClick={() => void pasteClipboard()}>貼り付け</button>
             <button type="button" className="input-attach" disabled={!connected || attaching} onClick={() => picker.current?.click()}>
               {attaching ? '送信中…' : '添付'}
             </button>
-            <button type="button" disabled={!connected || composing || !text} onClick={() => deliver(false)}>挿入のみ</button>
-            <button type="button" className="input-submit" disabled={!connected || composing || !text} onClick={() => deliver(true)}>送信 ↵</button>
+            <button type="button" disabled={!connected || composing || !text} onPointerDown={keep} onClick={() => deliver(false)}>挿入のみ</button>
+            <button type="button" className="input-submit" disabled={!connected || composing || !text} onPointerDown={keep} onClick={() => deliver(true)}>送信 ↵</button>
           </div>
           {message && <div className="input-hint" role="status">{message}</div>}
         </div>
@@ -232,6 +234,7 @@ export function InputBar({ connected, waiting, always, prefix, onPaste, onSend, 
           className={`input-toggle${text ? ' has-draft' : ''}`}
           aria-expanded={expanded}
           title={text && !expanded ? '入力（下書きあり）' : '入力'}
+          onPointerDown={expanded ? keep : undefined}
           onClick={() => (expanded ? close() : open())}
         >
           入力{text && !expanded && <span className="input-draft-mark" aria-hidden="true" />}

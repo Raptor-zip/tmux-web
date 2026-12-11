@@ -7,7 +7,7 @@ import { DESKTOP_MENU } from './menus';
 import { InstallHelp } from './components/InstallApp';
 import { Settings } from './components/Settings';
 import { Shortcuts } from './components/Shortcuts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import App from './App';
 import { flushSync } from 'react-dom';
 import type { DragPayload } from './components/SplitView';
@@ -17,7 +17,7 @@ import { newId } from './layout';
 import { useTmuxState } from './api';
 import { Dialog, type DialogSpec } from './components/Dialog';
 import { useAltKeys, useLandscapeHideHeader, usePhoneTabs, useSharedSetting } from './shared-setting';
-import { matches, NARROW_QUERY, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, useMedia } from './phone';
+import { matches, PHONE_LANDSCAPE_QUERY, PHONE_QUERY, useMedia } from './phone';
 import { useLongPress } from './hooks/useLongPress';
 import { ConnectionStatus, connectionLabel, connectionSummary } from './components/ConnectionStatus';
 import { Devices } from './components/Devices';
@@ -77,7 +77,7 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
   // The lens owns horizontal drags. Touch devices use them to scroll the workspace list.
   const touchInput = useMedia('(any-pointer: coarse)');
   // 一覧の開閉はこのブラウザに保存し、全ワークスペースで同じ値を使う。
-  const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !matches(NARROW_QUERY));
+  const [sidebarOpen, setSidebarOpen] = useSharedSetting('tw.sidebar', !matches(PHONE_QUERY));
   const landscape = useMedia(PHONE_LANDSCAPE_QUERY) && phone;
   const [phoneTabs] = usePhoneTabs();
   const [hideHeaderSetting] = useLandscapeHideHeader();
@@ -177,15 +177,30 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
     window.addEventListener('blur', abort);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
-    const update = () => { if (viewport.scale === 1) document.documentElement.style.setProperty('--app-height', `${viewport.height}px`); };
-    update(); viewport.addEventListener('resize', update);
-    viewport.addEventListener('scroll', update);
-    window.addEventListener('pageshow', update);
-    window.addEventListener('resize', update);
-    return () => { viewport.removeEventListener('scroll', update); window.removeEventListener('pageshow', update); window.removeEventListener('resize', update); viewport.removeEventListener('resize', update); document.documentElement.style.removeProperty('--app-height'); };
+    const root = document.documentElement;
+    const events = [[viewport, 'resize'], [viewport, 'scroll'], [window, 'resize'], [window, 'pageshow']] as const;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      if (Math.abs(viewport.scale - 1) > 0.01 || viewport.height <= 0) return;
+      // iOS can pan the visual viewport while leaving the layout viewport at full height.
+      root.style.setProperty('--app-height', `${viewport.height}px`);
+      root.style.setProperty('--app-top', `${Math.max(0, viewport.offsetTop)}px`);
+      root.toggleAttribute('data-keyboard-open', window.innerHeight - viewport.height > 100);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    for (const [target, event] of events) target.addEventListener(event, schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      for (const [target, event] of events) target.removeEventListener(event, schedule);
+      root.style.removeProperty('--app-height');
+      root.style.removeProperty('--app-top');
+      root.removeAttribute('data-keyboard-open');
+    };
   }, []);
   const select = (id: string) => {
     setVisited(prev => new Set([...prev, id]));

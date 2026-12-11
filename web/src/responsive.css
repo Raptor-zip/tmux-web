@@ -75,7 +75,7 @@
 .ctxmenu button:hover:not(:disabled) { background:var(--bg-selected); color:var(--fg); }
 .desktop-bar { background:var(--bg-1); }
 .tab.active .tab-name, .desktop-tab.on { color:var(--fg); }
-.state-dot.server, .tally.server i { background:var(--purple); }
+.state-dot.server { background:var(--purple); }
 .state-text.working, .chip.working { color:var(--accent); }
 .state-text.server, .chip.server { color:var(--purple); }
 .chip.run { color:var(--yellow); }
@@ -163,7 +163,7 @@
 }
 /* タッチで開いたメニューは下端のシート（ContextMenu.tsx が .ctx-sheet を付ける）。
    タッチパネル付きの PC でもマウスで開いたときは押した場所に出す。 */
-.ctxmenu.ctx-sheet { left:8px !important; top:auto !important; bottom:calc(8px + var(--safe-bottom)); width:calc(100vw - 16px); max-width:560px; max-height:calc(var(--app-height,100dvh) - 24px - var(--safe-top) - var(--safe-bottom)); padding:6px; overscroll-behavior:contain; }
+.ctxmenu.ctx-sheet { left:8px !important; top:auto !important; bottom:calc(var(--app-bottom) + 8px + var(--safe-bottom)); width:calc(100vw - 16px); max-width:560px; max-height:calc(var(--app-height,100dvh) - 24px - var(--safe-top) - var(--safe-bottom)); padding:6px; overscroll-behavior:contain; }
 .ctxmenu.ctx-sheet button { min-height:48px; padding:10px 12px; }
 /* シートの見出し行。右上の × で閉じる（以前は先頭の『閉じる』項目だった） */
 .ctxmenu.ctx-sheet .ctx-title { position:sticky; top:-6px; margin:-6px -6px 4px; padding:0 0 0 14px; min-height:48px; background:var(--bg-1); border-bottom:1px solid var(--border); z-index:1; font-size:13px; }
@@ -417,7 +417,7 @@
 .head-reveal { position:absolute; z-index:59; top:0; left:0; right:0; height:calc(12px + var(--safe-top)); }
 
 /* タブ一覧シート（見出しの『現在のタブ ▾』から） */
-.tab-sheet { position:fixed; inset:auto 0 max(0px, calc(100dvh - var(--app-height, 100dvh))) 0; margin:0; width:100%; max-width:100%; max-height:calc(var(--app-height, 100dvh) - 24px - var(--safe-top)); padding:0 0 var(--safe-bottom); display:flex; flex-direction:column; color:var(--fg); background:var(--bg-1); border:0; border-top:1px solid var(--border-strong); box-shadow:0 -12px 36px #0008; }
+.tab-sheet { position:fixed; inset:auto 0 var(--app-bottom) 0; margin:0; width:100%; max-width:100%; max-height:calc(var(--app-height, 100dvh) - 24px - var(--safe-top)); padding:0 0 var(--safe-bottom); display:flex; flex-direction:column; color:var(--fg); background:var(--bg-1); border:0; border-top:1px solid var(--border-strong); box-shadow:0 -12px 36px #0008; }
 .tab-sheet:not([open]) { display:none; }
 .tab-sheet::backdrop { background:#0008; }
 .tsheet-head { display:flex; flex:none; align-items:center; justify-content:space-between; gap:8px; min-height:48px; padding:0 0 0 14px; border-bottom:1px solid var(--border); }
@@ -453,7 +453,7 @@
 .tsheet-empty { margin:16px 4px; font-size:13px; color:var(--fg-dim); }
 
 /* パレット：スマホでは検索欄を下端に置き、結果は上へ伸ばす（親指が届く位置。ソフトキーボードの上に乗る） */
-.desktop-shell.phone .switcher { position:fixed; inset:auto 0 max(0px, calc(100dvh - var(--app-height, 100dvh))) 0; margin:0; width:100%; max-width:100%; max-height:calc(var(--app-height, 100dvh) - 24px - var(--safe-top)); padding-bottom:var(--safe-bottom); border-width:1px 0 0; }
+.desktop-shell.phone .switcher { position:fixed; inset:auto 0 var(--app-bottom) 0; margin:0; width:100%; max-width:100%; max-height:calc(var(--app-height, 100dvh) - 24px - var(--safe-top)); padding-bottom:var(--safe-bottom); border-width:1px 0 0; }
 .desktop-shell.phone .sw-list { order:1; flex:0 1 auto; }
 .desktop-shell.phone .sw-scopes { order:2; border-bottom:0; border-top:1px solid var(--border); }
 .desktop-shell.phone .sw-header { order:3; border-bottom:0; border-top:1px solid var(--border); }

@@ -79,7 +79,6 @@ import {
 } from './layout';
 import { buildWindowViews, paneCommand, type WindowView } from './windows';
 import { nextWaiting, STATUS_ORDER } from './status';
-import { matches, NARROW_QUERY } from './phone';
 import type { Pane, TmuxWindow } from './types';
 
 interface Toast {
@@ -716,7 +715,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const openTab = useCallback(
     (sessionId: string, windowId: string | null, leafId?: string | null) => {
       const tree = layoutRef.current;
-      if (matches(NARROW_QUERY)) setSidebarOpen(false);
+      if (phone) setSidebarOpen(false);
       if (!tree) {
         const leaf = makeLeaf(makeTab(sessionId, windowId));
         setLayout(leaf);
@@ -738,14 +737,14 @@ export default function App({ workspaceId, workspaceName, active, connection, de
       focusSoon(anchor.id);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [setLayout, setSidebarOpen],
+    [phone, setLayout, setSidebarOpen],
   );
 
   /** デバイスのリモートデスクトップをタブで開く。すでに開いていればそれを前に出す */
   const openScreen = useCallback(
     (deviceId: string, leafId?: string | null) => {
       const tree = layoutRef.current;
-      if (matches(NARROW_QUERY)) setSidebarOpen(false);
+      if (phone) setSidebarOpen(false);
       if (!tree) {
         const leaf = makeLeaf(makeScreenTab(deviceId));
         setLayout(leaf);
@@ -767,7 +766,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
       focusSoon(anchor.id);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [setLayout, setSidebarOpen],
+    [phone, setLayout, setSidebarOpen],
   );
 
   const projectStarted = (project: StartedProject) => {
@@ -1463,7 +1462,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
   const openWindowSide = (win: TmuxWindow, side: 'right' | 'bottom') => {
     const tree = layoutRef.current;
     const leaf = tree ? anchorLeaf(tree) : null;
-    if (matches(NARROW_QUERY)) setSidebarOpen(false);
+    if (phone) setSidebarOpen(false);
     if (!leaf) { openWindow(win); return; }
     onDrop({ kind: 'split', leafId: leaf.id, side }, { kind: 'window', sessionId: win.sessionId, windowId: win.id, label: win.name });
   };
@@ -1761,9 +1760,10 @@ export default function App({ workspaceId, workspaceName, active, connection, de
         </GlassButtonGroup>
       ), barSlots.trailing)}
 
-      {sidebarOpen && <button className="sidebar-backdrop" aria-label="一覧を閉じる"
+      {sidebarOpen && <button className="sidebar-backdrop" aria-hidden="true" tabIndex={-1}
         onClick={() => setSidebarOpen(false)} />}
       <Sidebar
+        open={sidebarOpen}
         width={Math.min(600, Math.max(200, Number(sidebarWidth) || 260))}
         onResize={width => setSidebarWidth(Math.min(600, Math.max(200, width)))}
         devices={devices}
@@ -1803,7 +1803,7 @@ export default function App({ workspaceId, workspaceName, active, connection, de
         draggingWindowId={drag?.kind === 'window' ? drag.windowId : null}
       />
 
-      <main className={`main ${drag ? 'dragging' : ''}`}>
+      <main className={`main ${drag ? 'dragging' : ''}`} inert={phone && sidebarOpen && !drag}>
 
 
 

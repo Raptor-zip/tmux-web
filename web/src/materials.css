@@ -180,7 +180,7 @@
   box-shadow: 0 3px 20px rgb(10 15 39 / 19%);
 }
 .desktop-shell:not(.phone) .desktop-panel .app:not(.sidebar-hidden) .main { padding-inline-start: 10px; }
-.state-dot, .conn-dot, .tally i { border-radius: 50%; }
+.state-dot, .conn-dot, .device-toggle .dot { border-radius: 50%; }
 .chip, .badge { border-radius: 5px; }
 .sidebar-head { background: transparent; padding: 12px 10px; gap: 10px; }
 .sidebar-head-row { flex-wrap: wrap; }
@@ -193,9 +193,13 @@
 }
 .sidebar-head .btn.sidebar-new { color: var(--accent); background: var(--bg-selected); border-color: transparent; }
 .tree { padding-inline: 8px; }
-.tree-session { margin-block: 8px; }
+.tree-session { margin-block: 4px 8px; }
 .tree-session.active { background: transparent; outline: 0; }
-.tree-session > .window-row { margin-inline-start: 7px; }
+.tree-session > .window-row { margin-inline-start: 16px; }
+.tree .group-label { align-self: stretch; font-weight: 650; }
+.tree .group-label[aria-expanded] { padding-inline-start: 8px; }
+.tree .fold-row { margin-inline-start: 16px; }
+.tree .fold-label { align-self: stretch; }
 .tree .row, .tree .device-heading, .tree .rest-head { border-radius: 8px; }
 .tree .row:is(.active, .sel) { color: var(--fg); background: var(--bg-selected); }
 .tree .window-row.active, .tree .session-row.active { box-shadow: none; }
@@ -361,28 +365,47 @@ ul.activity-message { padding-inline-start: 30px; }
   .phone-tab { min-width: 0; }
   .desktop-bar .phone-new .new-more { width: 44px; min-width: 44px; }
   .desktop-shell.phone-head .phone-new { margin-inline-start: auto; }
+  .desktop-shell.phone .desktop-panel > .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'main';
+  }
+  .desktop-shell.phone .sidebar-backdrop { display: block; position: absolute; inset: 0; z-index: 39; background: #0008; border: 0; }
   .desktop-shell.phone .desktop-panel .sidebar {
-    top: calc(var(--toolbar-height) + var(--safe-top) + 4px);
-    bottom: max(6px, var(--safe-bottom));
-    left: max(4px, var(--safe-left));
+    position: absolute;
+    inset: 0 max(4px, var(--safe-right)) max(4px, var(--safe-bottom)) max(4px, var(--safe-left));
+    width: auto;
+    max-width: none;
+    z-index: 40;
+    transform: none;
     border-radius: var(--panel-radius);
     border: 1px solid var(--material-edge);
     background: var(--bg-1);
     box-shadow: var(--surface-shadow);
   }
+  .desktop-shell.phone .sidebar-resize { display: none; }
+  .desktop-shell.phone .sidebar-close { display: inline-flex; min-width: 44px; min-height: 44px; }
+  .desktop-shell.phone .tree { min-height: 0; padding-inline: 12px; }
+  .desktop-shell.phone :is(.window-label, .group-label) .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .desktop-shell.phone .window-label { padding-block: 6px; }
+  .desktop-shell.phone .line-sub { font-size: 11px; }
   .desktop-shell.phone-landscape { --toolbar-height: 44px; }
   .desktop-shell.phone-landscape .desktop-bar :is(.bar-btn, .bar-chip:not(.approval), .desktop-tab, .desktop-add) { min-height: 44px; }
   .desktop-shell.phone-landscape .input-row { height: 44px; }
-  .desktop-shell.hide-head .desktop-panel .sidebar { top: calc(var(--safe-top) + 4px); }
+  .desktop-shell.phone.hide-head .desktop-panel .sidebar { top: var(--safe-top); }
   .desktop-shell.phone .app .main { padding-inline: 4px; }
   .desktop-shell.phone .tile { border-radius: 12px; }
   .desktop-shell.phone:has(.phone-dock) .input-bar { padding-bottom: 0; }
-  .desktop-shell.phone:has(.phone-dock) .toasts { bottom: calc(68px + var(--safe-bottom)); }
   .device-row .btn { min-height: 44px; }
   .input-bar .input-row { padding-inline: 4px; }
   .app-modal:not(.prompt-dialog), .file-browser {
     position: fixed;
-    inset: auto 0 max(0px, calc(100dvh - var(--app-height, 100dvh))) 0;
+    inset: auto 0 var(--app-bottom) 0;
     margin: 0;
     width: 100%;
     max-width: 100%;
@@ -415,6 +438,24 @@ ul.activity-message { padding-inline-start: 30px; }
   .activity-summary .activity-key { font-size: 11px; }
   .activity-foot { padding-inline: 14px; }
   .activity-message { margin-inline: 14px; }
+}
+
+:root[data-keyboard-open] .input-draft textarea {
+  min-height: 44px;
+  max-height: max(44px, calc(var(--app-height) - 160px));
+}
+:root[data-keyboard-open] .desktop-shell.phone-landscape:has(.desktop-panel:not([hidden]) > .app.sidebar-hidden .input-draft) .desktop-bar {
+  display: none;
+}
+:root[data-keyboard-open] .desktop-shell.phone-landscape .input-bar {
+  max-height: calc(100% - 4px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+@media (min-width: 560px) {
+  .desktop-shell.phone-landscape .sidebar-head { flex-direction: row; align-items: center; padding-block: 6px; }
+  .desktop-shell.phone-landscape .sidebar-head-row { flex: none; flex-wrap: nowrap; }
+  .desktop-shell.phone-landscape .filter-wrap { flex: 1; min-width: 0; }
 }
 /* The optional full tab strip gets a scrollable row on narrow portrait phones. */
 @media (max-width: 600px) and (orientation: portrait) {

@@ -35,6 +35,8 @@
   background: transparent;
   box-shadow: none;
 }
+:root[data-keyboard-open] .desktop-shell.phone .phone-dock,
+.desktop-shell.phone:has(.desktop-panel:not([hidden]) > .app:not(.sidebar-hidden)) .phone-dock { display: none; }
 .phone-dock .glass-dock { width: min(100%, 460px); --glass-tint: #18263c; }
 .phone-dock .glass-dock button {
   flex: 1;

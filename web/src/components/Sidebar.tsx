@@ -8,10 +8,8 @@ import { buildMenu, type CommandContext, type ListContext, type RowContext } fro
 import { DEVICE_MENU, LIST_MENU, ROW_MENU } from '../menus';
 import { useLongPress } from '../hooks/useLongPress';
 import {
-  STATUS_ORDER,
   STATUS_TEXT,
   isAgentKind,
-  summarize,
   type StatusKind,
   type WindowStatus,
 } from '../status';
@@ -61,6 +59,7 @@ export function confirmCleanUp(
 }
 
 interface Props {
+  open: boolean;
   devices: Device[];
   selectedDevice: string;
   onSelectDevice(id: string): void;
@@ -110,6 +109,7 @@ export type TreeDropTarget =
   | { kind: 'window'; windowId: string; sessionId: string; place: 'before' | 'after' };
 
 export function Sidebar({
+  open,
   devices, selectedDevice, onSelectDevice,
   sessions,
   windows,
@@ -351,7 +351,7 @@ export function Sidebar({
   interface Group {
     key: string;
     name: string;
-    /** 見出しの下（またはツールチップ）に出す補足 */
+    /** 見出しのツールチップに出すパス */
     hint: string;
     /** セッション別のときだけ。名前変更・削除の対象 */
     session: Session | null;
@@ -468,19 +468,6 @@ export function Sidebar({
       }}
     />
   );
-
-  /** 見出しの右に出す「作業中 2・未使用 5」の要約 */
-  const groupSummary = (g: Group) => {
-    const counts = summarize(
-      g.wins.map((w) => views.get(w.id)?.status).filter((s): s is WindowStatus => Boolean(s)),
-    );
-    return STATUS_ORDER.filter((k) => counts[k]).map((k) => (
-      <span key={k} className={`tally ${k}`} title={`${STATUS_TEXT[k]} ${counts[k]} 件`}>
-        <i />
-        {counts[k]}
-      </span>
-    ));
-  };
 
   // ------------------------------------------------------------------ メニュー
 
@@ -655,6 +642,14 @@ export function Sidebar({
     const d = describe(win);
     const st = d.status;
     const kind: StatusKind = st?.kind ?? 'idle';
+    const detail = [
+      d.primary, st?.label, d.secondary, d.command, d.fullPath,
+      opened && 'タブで開いている',
+      win.panes > 1 && `ペイン ${win.panes} 個`,
+      win.zoomed && 'ペインを拡大中',
+      win.bell && 'ベルが鳴りました',
+      win.activity && !winActive && '新しい出力があります',
+    ].filter(Boolean).join('\n');
     const target: RowTarget = { kind: 'window', g, win };
     const menu = rowMenuHandlers(target);
     return (
@@ -708,19 +703,6 @@ export function Sidebar({
             : 'クリックでタブに開く。右クリック・長押しで操作。ドラッグ：タブ列に落とすと差し込み、端末の端なら画面分割、別のセッション行なら移動'
         }
       >
-          {task && task.others.length > 0 && <button className="badge duplicate-task-toggle"
-            aria-label={`同じタイトルの端末 ${task.others.length + 1} 件を${expandedTasks.has(task.key) ? '畳む' : '表示'}`}
-            aria-expanded={expandedTasks.has(task.key)}
-            title={`同じタイトルの端末が${task.others.length + 1}件あります。クリックして個別に選択できます。`}
-            onPointerDown={event => event.stopPropagation()}
-            onClick={() => setExpandedTasks(prev => {
-              const next = new Set(prev);
-              next.has(task.key) ? next.delete(task.key) : next.add(task.key);
-              return next;
-            })}>{expandedTasks.has(task.key) ? '▾' : '▸'} 同名 {task.others.length + 1}</button>}
-
-        <span className={`state-dot ${kind}`} title={st?.label} />
-
         {renaming?.kind === 'window' && renaming.id === win.id ? (
           renameInput(commitRename)
         ) : (
@@ -728,36 +710,28 @@ export function Sidebar({
             className="row-label window-label"
             onClick={() => onSelectWindow(win)}
             onDoubleClick={() => startRename('window', win.id, win.name)}
-            title={`${d.primary}\n${st?.label ?? ''}${
-              d.command ? ` (${d.command})` : ''
-            }\n${d.fullPath}`}
+            aria-current={winActive ? 'true' : undefined}
+            title={detail}
           >
-            <span className="line-main">
-              <span className="name">{d.primary}</span>
-              {st?.chips.map((c) => (
-                <span key={c} className={`chip ${kind}`}>
-                  {c}
-                </span>
-              ))}
-            </span>
+            <span className="name">{d.primary}</span>
             <span className="line-sub">
-              <span className={`state-text ${kind}`}>{st?.label}</span>
-              {opened && <span className="sub-open" title="タブで開いています。選ぶとそのタブに移ります"> · タブで開いている</span>}
-              {d.secondary && <span className="sub-rest"> · {d.secondary}</span>}
+              <span className={`state-dot ${kind}`} aria-hidden="true" />
+              <span className={`state-text ${kind}`}>{st?.label ?? STATUS_TEXT[kind]}</span>
+              {st?.chips.length ? <span className="window-tools"> · {st.chips.join(' / ')}</span> : null}
             </span>
           </button>
         )}
 
-        <span className="win-flags">
-          {win.panes > 1 && <span className="badge" title={`ペインが ${win.panes} 個あります`}>{win.panes}p</span>}
-          {win.zoomed && <span className="badge zoom" title="ペインを拡大中（tmux）">Z</span>}
-          {win.bell && <span className="badge bell" title="ベルが鳴りました">!</span>}
-          {win.activity && !winActive && (
-            <span className="badge act" title="新しい出力があります">
-              ●
-            </span>
-          )}
-        </span>
+        {task && task.others.length > 0 && <button className="duplicate-task-toggle"
+          aria-label={`同じタイトルの端末 ${task.others.length + 1} 件を${expandedTasks.has(task.key) ? '畳む' : '表示'}`}
+          aria-expanded={expandedTasks.has(task.key)}
+          title={`同じタイトルの端末が${task.others.length + 1}件あります。クリックして個別に選択できます。`}
+          onPointerDown={event => event.stopPropagation()}
+          onClick={() => setExpandedTasks(prev => {
+            const next = new Set(prev);
+            next.has(task.key) ? next.delete(task.key) : next.add(task.key);
+            return next;
+          })}><span className="badge">{expandedTasks.has(task.key) ? '▾' : '▸'} 同名 {task.others.length + 1}</span></button>}
 
         {moreButton(target, d.primary)}
       </div>
@@ -813,39 +787,37 @@ export function Sidebar({
               : g.hint
           }
         >
-          <button
+          {session && <button
             className="twisty"
             aria-label={isOpen ? '畳む' : '開く'}
             aria-expanded={isOpen}
             onClick={() => toggle(g.key)}
           >
             {isOpen ? '▾' : '▸'}
-          </button>
+          </button>}
 
           {session && renaming?.kind === 'session' && renaming.id === session.id ? (
             renameInput(commitRename)
           ) : (
             <button
               className="row-label group-label"
+              aria-expanded={!session ? isOpen : undefined}
+              aria-disabled={!session && Boolean(query) ? true : undefined}
               onClick={() => {
                 if (session) onSelectSession(session.id);
-                else if (g.wins[0]) onSelectWindow(g.wins[0]);
+                else if (!query) toggle(g.key);
               }}
               onDoubleClick={() => session && startRename('session', session.id, session.name)}
               title={g.hint}
             >
+              {!session && <span className="fold-twisty" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>}
               <span className="name">{g.name}</span>
-              <span className="meta">
-                {groupSummary(g)}
-                {session && session.attached > 0 && <span className="badge attached" title="tmux のクライアントが接続しています">接続中</span>}
-              </span>
+              {!isOpen && <span className="meta">{g.wins.length} 件</span>}
             </button>
           )}
 
           {moreButton(target, g.name)}
         </div>
-
-        {!session && isOpen && <div className="group-path">{g.hint}</div>}
 
         {isOpen &&
           (() => {
@@ -875,7 +847,7 @@ export function Sidebar({
                         title="シェルしか動いていない端末。片付けはグループの ⋯ から"
                       >
                         <span className="fold-twisty">{hidden > 0 ? '▸' : '▾'}</span>
-                        {hidden > 0 ? `未使用 ${hidden} 枚` : '未使用を畳む'}
+                        {hidden > 0 ? `未使用の端末 ${hidden} 件` : '未使用の端末を畳む'}
                       </button>
                     </div>
                   )}
@@ -889,7 +861,7 @@ export function Sidebar({
   const selected = devices.find((d) => d.id === selectedDevice) ?? devices[0];
 
   return (
-    <aside className="sidebar">
+    <aside className="sidebar" aria-label="端末一覧" inert={!open}>
       <div className="sidebar-head">
         <div className="sidebar-head-row">
           <h2>端末一覧</h2>
@@ -917,10 +889,15 @@ export function Sidebar({
           <input
             className="sidebar-filter"
             aria-label="一覧を絞り込む"
-            placeholder="絞り込み…"
+            placeholder="端末・プロジェクトを検索"
+            autoComplete="off"
+            spellCheck={false}
+            enterKeyHint="search"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              if (e.key === 'Enter') e.currentTarget.blur();
               if (e.key === 'Escape' && filter) {
                 e.stopPropagation();
                 setFilter('');
@@ -970,6 +947,7 @@ export function Sidebar({
           const belongs = (g: Group) => deviceOf(g.session?.id ?? g.wins[0]?.sessionId) === device.id;
           const live = liveGroups.filter(belongs);
           const rest = restGroups.filter(belongs);
+          if (query && !live.length && !rest.length) return null;
           const isSelected = device.id === selectedDevice;
           const open = Boolean(query) || !collapsedDevices.has(device.id);
           const state = device.connected ? '接続済み' : device.error ? '切断' : '接続中…';
@@ -991,10 +969,10 @@ export function Sidebar({
                 title={[device.name, isSelected ? '選択中（新規・プロジェクト・リモートデスクトップの対象）' : '', device.error || device.url || 'このPC'].filter(Boolean).join('\n')}
               >
                 <span className="fold-twisty" aria-hidden="true">{open ? '▾' : '▸'}</span>
-                <span className={`dot ${device.connected ? 'ok' : 'bad'}`} />
+                <span className={`dot ${device.connected ? 'ok' : 'bad'}`} aria-hidden="true" />
                 <strong>{device.name}</strong>
                 {isSelected && <><span className="device-check" aria-hidden="true">✓</span><span className="sr-only">選択中</span></>}
-                <small>{state}</small>
+                {device.connected ? <span className="sr-only">{state}</span> : <small>{state}</small>}
               </button>
               <button
                 className="row-more device-more"
@@ -1010,7 +988,7 @@ export function Sidebar({
             {open && rest.length > 0 && <div className="rest">
               <button className="rest-head" aria-expanded={restOpen || !!query} onClick={() => setRestOpen(v => !v)}>
                 <span className="fold-twisty">{restOpen || query ? '▾' : '▸'}</span>
-                動いていないプロジェクト <span className="rest-count">{rest.length} 件</span>
+                未使用のプロジェクト <span className="rest-count">{rest.length} 件</span>
               </button>
               {(restOpen || query) && rest.map(groupBlock)}
             </div>}
