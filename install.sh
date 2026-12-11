@@ -111,10 +111,13 @@ main() {
   if [[ "$UPDATE_CODE" == 1 ]]; then
     STEP='最新版の取得'
     # ローカルの変更・独自コミットを自動でstash/reset/mergeしない。
-    [[ -z "$(git status --porcelain)" ]] || die 'このフォルダーに未コミットの変更があります。変更を保存してから再実行するか、./install.sh --no-update で現在のコードを適用してください。'
+    local tracked_changes
+    tracked_changes="$(git status --porcelain --untracked-files=no)"
+    [[ -z "$tracked_changes" ]] || die 'Gitで追跡中のファイルに未コミットの変更があります。変更を保存してから再実行するか、./install.sh --no-update で現在のコードを適用してください。'
     git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' >/dev/null 2>&1 || die 'Gitの追跡先が未設定です。./install.sh --no-update なら現在のコードを適用できます。'
     local previous
     previous="$(git rev-parse HEAD)"
+    # 未追跡のファイルと更新内容が衝突する場合は Git が停止する。
     git pull --ff-only
     if [[ "$previous" != "$(git rev-parse HEAD)" ]]; then
       # Bashが実行途中のファイル差し替えを読み込まないよう、更新後を起動。

@@ -19,7 +19,9 @@ async function fixture(t, { installed = true, ...overrides } = {}) {
   if (installed) await writeFile(unit, 'custom unit: PORT=9999, custom Node and allowed users\n');
   const command = async (name, body) => writeFile(path.join(bin, name), `#!/usr/bin/env bash\nprintf '%s\\n' '${name}'" $*" >> "$TEST_CALLS"\n${body}\n`, { mode: 0o755 });
   await command('git', `case "$*" in
-    'status --porcelain') printf '%s' "\${TEST_DIRTY:-}" ;;
+    'status --porcelain'|'status --porcelain --untracked-files=no')
+      printf '%s' "\${TEST_DIRTY:-}"
+      if [[ "$*" == 'status --porcelain' ]]; then printf '%s' "\${TEST_UNTRACKED:-}"; fi ;;
     *'@{upstream}'*) [[ "\${TEST_NO_UPSTREAM:-0}" != 1 ]] ;;
     'rev-parse HEAD') cat "$TEST_HEAD" ;;
     'pull --ff-only')
@@ -112,6 +114,13 @@ userTest('dirty checkout stops before pulling, building, or restarting', async t
   assert.notEqual(result.code, 0);
   assert.match(result.stderr, /未コミット/);
   assert.doesNotMatch(await f.calls(), /git pull|npm |restart/);
+});
+
+userTest('untracked files alone allow the wizard to update', async t => {
+  const f = await fixture(t, { TEST_UNTRACKED: '?? local-file' });
+  const result = await f.run('\n\n');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(await f.calls(), /git pull --ff-only/);
 });
 
 userTest('no-update applies local changes without contacting Git', async t => {
