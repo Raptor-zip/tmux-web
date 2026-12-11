@@ -30,7 +30,7 @@
   display: flex;
   justify-content: center;
   margin: 0;
-  padding: 6px max(12px, var(--safe-right)) max(6px, var(--safe-bottom)) max(12px, var(--safe-left));
+  padding: 4px max(12px, var(--safe-right)) max(4px, var(--safe-bottom)) max(12px, var(--safe-left));
   border: 0;
   background: transparent;
   box-shadow: none;

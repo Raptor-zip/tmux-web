@@ -4,8 +4,11 @@
   --activity-w: 48px;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --device-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-bottom: max(var(--device-safe-bottom), var(--standalone-bottom-inset, 0px));
   --safe-left: env(safe-area-inset-left, 0px);
+  --layout-height: 100dvh;
+  --app-height: var(--layout-height);
   --app-bottom: max(0px, calc(100dvh - var(--app-height, 100dvh) - var(--app-top, 0px)));
   --mono: 'JetBrains Mono', 'Fira Code', 'Noto Sans Mono CJK JP', ui-monospace, monospace;
   --term-bg: #000;
@@ -36,6 +39,8 @@ body {
 @media (max-width: 760px), (pointer: coarse) {
   html, body { overflow: hidden; overscroll-behavior: none; }
   #root { position: fixed; inset: var(--app-top, 0px) 0 auto; height: var(--app-height, 100dvh); }
+  :root[data-ios-standalone]:not([data-keyboard-open]) { height: var(--layout-height); }
+  :root[data-ios-standalone]:not([data-keyboard-open]) #root { position: relative; inset: auto; }
 }
 
 button,

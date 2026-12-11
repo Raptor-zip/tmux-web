@@ -181,15 +181,35 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
     const viewport = window.visualViewport;
     if (!viewport) return;
     const root = document.documentElement;
+    const standalonePhone = (navigator as Navigator & { standalone?: boolean }).standalone === true && /iPhone|iPod/.test(navigator.userAgent);
+    root.toggleAttribute('data-ios-standalone', standalonePhone);
     const events = [[viewport, 'resize'], [viewport, 'scroll'], [window, 'resize'], [window, 'pageshow']] as const;
     let frame = 0;
     const update = () => {
       frame = 0;
       if (Math.abs(viewport.scale - 1) > 0.01 || viewport.height <= 0) return;
-      // iOS can pan the visual viewport while leaving the layout viewport at full height.
-      root.style.setProperty('--app-height', `${viewport.height}px`);
-      root.style.setProperty('--app-top', `${Math.max(0, viewport.offsetTop)}px`);
-      root.toggleAttribute('data-keyboard-open', window.innerHeight - viewport.height > 100);
+      let layoutHeight = Math.max(root.clientHeight, window.innerHeight);
+      if (standalonePhone) {
+        // Home Screen WebKit can report a viewport shorter by the status bar after dismissal.
+        const shortSide = Math.min(screen.width, screen.height);
+        const longSide = Math.max(screen.width, screen.height);
+        const reportedHeight = Math.max(layoutHeight, viewport.height);
+        layoutHeight = root.clientWidth > shortSide + 1 ? shortSide : longSide;
+        root.style.setProperty('--layout-height', `${layoutHeight}px`);
+        // Keep controls reachable even if WebKit still clips the canvas to the shorter viewport.
+        const bottomInset = layoutHeight - reportedHeight;
+        root.style.setProperty('--standalone-bottom-inset', `${bottomInset > 0 && bottomInset <= 100 ? bottomInset : 0}px`);
+      }
+
+      const keyboardOpen = layoutHeight - viewport.height > 100;
+      root.toggleAttribute('data-keyboard-open', keyboardOpen);
+      if (keyboardOpen) {
+        root.style.setProperty('--app-height', `${viewport.height}px`);
+        root.style.setProperty('--app-top', `${Math.max(0, viewport.offsetTop)}px`);
+      } else {
+        root.style.removeProperty('--app-height');
+        root.style.removeProperty('--app-top');
+      }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
     update();
@@ -197,9 +217,12 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
     return () => {
       cancelAnimationFrame(frame);
       for (const [target, event] of events) target.removeEventListener(event, schedule);
+      root.style.removeProperty('--layout-height');
+      root.style.removeProperty('--standalone-bottom-inset');
       root.style.removeProperty('--app-height');
       root.style.removeProperty('--app-top');
       root.removeAttribute('data-keyboard-open');
+      root.removeAttribute('data-ios-standalone');
     };
   }, []);
   const select = (id: string) => {

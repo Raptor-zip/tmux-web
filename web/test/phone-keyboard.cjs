@@ -5,7 +5,7 @@ module.exports = async function checkPhoneKeyboard(page, { scene, out, terminalI
   const landscape = scene.width > scene.height;
   const visibleHeight = landscape ? 170 : 460;
   const offset = landscape ? 48 : 135;
-  const viewport = async (height, top) => {
+  const viewport = async (height, top, expected = { height, top }) => {
     // Playwright has no iOS system keyboard. Simulate WebKit resizing and panning independently.
     await page.evaluate(({ height, top }) => {
       const vv = window.visualViewport;
@@ -17,7 +17,7 @@ module.exports = async function checkPhoneKeyboard(page, { scene, out, terminalI
     await page.waitForFunction(({ height, top }) => {
       const box = document.getElementById('root').getBoundingClientRect();
       return box.height === height && box.top === top;
-    }, { height, top });
+    }, expected);
   };
   const shot = async (name, height = scene.height, top = 0) => {
     if (!screenshots) return;
@@ -33,6 +33,15 @@ module.exports = async function checkPhoneKeyboard(page, { scene, out, terminalI
   const toggle = app.getByRole('button', { name: '入力', exact: true });
   const draft = app.getByRole('textbox', { name: '下書き', exact: true });
   const submit = app.getByRole('button', { name: '送信 ↵', exact: true });
+  if (scene.standalone) {
+    assert.equal(await page.locator('html').getAttribute('data-ios-standalone'), '');
+    await page.addStyleTag({ content: ':root { --safe-top: 62px; --device-safe-bottom: 34px; }' });
+    // A Home Screen app can report a shortened layout height as well as a shortened visual viewport.
+    await page.evaluate(height => {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: height });
+    }, scene.height - 62);
+  }
 
   await toggle.tap();
   assert.ok(await draft.evaluate(el => el === document.activeElement), 'opening the draft focuses the textarea');
@@ -43,10 +52,27 @@ module.exports = async function checkPhoneKeyboard(page, { scene, out, terminalI
   await withinViewport(draft, visibleHeight, offset);
   await withinViewport(submit, visibleHeight, offset);
   await shot('keyboard', visibleHeight, offset);
+
+  // Closing the system keyboard leaves the draft open. WebKit may still report a stale height and offset.
+  await draft.evaluate(el => el.blur());
+  await viewport(scene.height - 62, 28, { height: scene.height, top: 0 });
+  assert.match(await draft.inputValue(), /^日本語の下書き/);
+  assert.equal(await dock.isVisible(), !landscape, 'the dock returns when the keyboard closes in portrait');
+  if (!landscape) {
+    const toolbar = await dock.getByRole('toolbar').boundingBox();
+    const inputBar = await app.locator('.input-bar').boundingBox();
+    assert.ok(toolbar.y - (inputBar.y + inputBar.height) <= 5, 'the dock shares the bottom safe area with the workspace');
+    const bottomInset = scene.standalone ? 62 : 4;
+    assert.ok(Math.abs(scene.height - toolbar.y - toolbar.height - bottomInset) <= 1, 'the dock stays above the reported viewport edge');
+  }
+  await shot('keyboard-dismissed');
   await toggle.tap();
   await draft.waitFor({ state: 'detached' });
   await viewport(scene.height, 0);
-  assert.equal(await dock.isVisible(), !landscape, 'the dock returns when the keyboard closes in portrait');
+  if (scene.standalone) {
+    const toolbar = await dock.getByRole('toolbar').boundingBox();
+    assert.ok(Math.abs(scene.height - toolbar.y - toolbar.height - 34) <= 1, 'a recovered viewport releases the extra inset');
+  }
   await toggle.tap();
   assert.match(await draft.inputValue(), /^日本語の下書き/);
   await viewport(visibleHeight, offset);

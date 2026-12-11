@@ -70,6 +70,8 @@
   isolation: isolate;
   background: #111b40;
 }
+:root[data-ios-standalone] { background: #111b40 url('/glass-current.webp') center / cover no-repeat; }
+:root[data-ios-standalone] body { background: transparent; }
 .workspace-wallpaper {
   position: absolute;
   inset: 0;
@@ -233,6 +235,7 @@
   box-shadow: var(--surface-shadow);
 }
 @media (prefers-reduced-transparency: reduce) {
+  :root[data-ios-standalone] { background-image: none; }
   .workspace-wallpaper { visibility: hidden; }
   .desktop-shell { --sidebar-surface: var(--bg-1); --strip-surface: var(--bg-1); --masthead: #202638; }
   .input-bar { background: var(--bg-1); }
@@ -400,7 +403,7 @@ ul.activity-message { padding-inline-start: 30px; }
   .desktop-shell.phone.hide-head .desktop-panel .sidebar { top: var(--safe-top); }
   .desktop-shell.phone .app .main { padding-inline: 4px; }
   .desktop-shell.phone .tile { border-radius: 12px; }
-  .desktop-shell.phone:has(.phone-dock) .input-bar { padding-bottom: 0; }
+  .desktop-shell.phone:has(.phone-dock) .desktop-panel > .app { padding-bottom: 0; }
   .device-row .btn { min-height: 44px; }
   .input-bar .input-row { padding-inline: 4px; }
   .app-modal:not(.prompt-dialog), .file-browser {
