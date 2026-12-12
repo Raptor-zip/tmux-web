@@ -3,7 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { ClipboardAddon } from '@xterm/addon-clipboard';
+import { BrowserClipboardProvider, ClipboardAddon, type ClipboardSelectionType } from '@xterm/addon-clipboard';
 import type { WebglAddon } from '@xterm/addon-webgl';
 import '@xterm/xterm/css/xterm.css';
 import { uploadPasteImage, wsUrl } from '../api';
@@ -331,7 +331,12 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      * set-clipboard on なら OSC 52 でクライアント端末に渡してくる。それが
      * ここに届く。これが無いと「選択したのにブラウザには何も入らない」になる。
      */
-    term.loadAddon(new ClipboardAddon());
+    const clipboard = new BrowserClipboardProvider();
+    term.loadAddon(new ClipboardAddon(undefined, {
+      readText: selection => clipboard.readText(selection),
+      // Some tmux builds leave the OSC 52 selection field empty when copying.
+      writeText: (selection, text) => clipboard.writeText(selection || ('c' as ClipboardSelectionType), text),
+    }));
     termRef.current = term;
     fitRef.current = fit;
     // 描画方式は syncRendererRef が決める（表示中かつハードウェア GPU なら WebGL）
