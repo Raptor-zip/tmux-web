@@ -94,6 +94,29 @@ for (const useXdg of [false, true]) {
     client.write('q');
     await waitFor(() => run(['display-message', '-p', '#{pane_in_mode}']) === '0');
 
+    // Shift-drag anchors in the visible screen and can extend into history.
+    client.write('\x1b[<4;1;8M\x1b[<36;1;7M');
+    await waitFor(() => run(['display-message', '-p', '#{selection_present}']) === '1');
+    client.write(wheelUp.repeat(4));
+    await waitFor(() => Number(run(['display-message', '-p', '#{scroll_position}'])) >= 20);
+    client.write('\x1b[<36;1;6M\x1b[<4;1;6m');
+    await waitFor(() => run(['display-message', '-p', '#{pane_in_mode}']) === '0');
+    const copied = run(['show-buffer']);
+    assert.match(copied, /history-70\n/);
+    assert.match(copied, /history-80\n/);
+
+    // Returning to the latest output must preserve a selection even when the
+    // ordinary wheel opened copy-mode with automatic exit enabled.
+    if (useXdg) run(['set-option', '-gw', 'mode-keys', 'vi']);
+    client.write(wheelUp.repeat(2));
+    await waitFor(() => Number(run(['display-message', '-p', '#{scroll_position}'])) === 5);
+    client.write('\x1b[<4;1;8M\x1b[<36;1;9M');
+    await waitFor(() => run(['display-message', '-p', '#{selection_present}']) === '1');
+    client.write('\x1b[<69;1;8M\x1b[<36;1;9M');
+    await waitFor(() => run(['display-message', '-p', '#{scroll_position}:#{selection_present}']) === '0:1');
+    client.write('\x1b[<4;1;9m');
+    await waitFor(() => run(['display-message', '-p', '#{pane_in_mode}']) === '0');
+
     // 全画面CLIの履歴は tmux に存在しない。ホイールはアプリに
     // PageUp/PageDown として渡し、入力欄の Up/Down 履歴操作を避ける。
     const alternateApp = path.join(temp, 'alternate-app.cjs');

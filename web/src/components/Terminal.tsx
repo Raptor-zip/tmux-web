@@ -10,6 +10,7 @@ import { uploadPasteImage, wsUrl } from '../api';
 import { quotePath } from '../attachments';
 import { unscoped } from '../devices';
 import { TerminalSelection } from '../terminal-selection';
+import { bindHistorySelection } from '../terminal-history-selection';
 import { useLongPress } from '../hooks/useLongPress';
 import { loadedWebglAddon, loadWebglAddon, markWebglUnavailable, shouldUseWebgl } from '../terminal-renderer';
 
@@ -114,6 +115,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
   const fitRef = useRef<FitAddon | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const readyRef = useRef(false);
+  const historySelectionRef = useRef(false);
   const rafRef = useRef(0);
   const webglRef = useRef<WebglAddon | null>(null);
   const webglLossesRef = useRef(0);
@@ -395,6 +397,16 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      * ブラウザ本来のメニューが要るときは Shift を押しながら右クリック。
      */
     const host = hostRef.current;
+    const unbindHistorySelection = bindHistorySelection(term, () => {
+      if (!historySelectionRef.current || !canPasteRef.current()) return null;
+      const socket = wsRef.current;
+      const target = windowIdRef.current;
+      return data => {
+        if (wsRef.current === socket && target === windowIdRef.current && canPasteRef.current()) {
+          sendInputRef.current(data);
+        }
+      };
+    });
 
     // tmux の mouse on 時、xterm の標準タッチスクロールは無効になる。
     // スワイプを wheel に変換し、tmux の履歴とアプリのスクロールに渡す。
@@ -432,7 +444,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      * 選択したらそのままクリップボードに入れる（tmux のマウス選択と同じ感覚にする）。
      *
      * xterm 側の選択が起きるのは、tmux にマウス報告が渡らない場面
-     * （Shift を押しながらのドラッグ、mouse off のペイン、コピーモードでない画面）。
+     * （mouse off の端末や、tmux 側の履歴選択に対応していない接続）。
      * ボタンを離した時点だけを見る。onSelectionChange はドラッグ中に何度も鳴るので、
      * そのたびに書き込むとクリップボードが途中経過で埋まる。
      */
@@ -616,6 +628,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     host.addEventListener('mouseup', copySelection);
 
     return () => {
+      unbindHistorySelection();
       ro.disconnect();
       cancelAnimationFrame(rafRef.current);
       window.clearTimeout(repaintTimer);
@@ -697,6 +710,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       clearTimeout(readyTimeout);
       readyTimeout = undefined;
       readyRef.current = false;
+      historySelectionRef.current = false;
       // 張り直しのたびに tmux が画面全体を描き直すので、二重描画を避けて消しておく
       term.reset();
       try {
@@ -767,6 +781,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'ready') {
+            historySelectionRef.current = msg.historySelection === true;
             selection.receiveReady(msg.selectionAck === true, typeof msg.windowId === 'string' ? msg.windowId : null);
             publishSelection();
           } else if (msg.type === 'selectedWindow') {

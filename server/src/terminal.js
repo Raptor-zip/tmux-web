@@ -127,7 +127,10 @@ export async function connectTerminal(ws, req, broadcastStateSoon, attach = crea
         // tmux must initialize its terminal before queued keystrokes are safe.
         if (!ready) {
           ready = true;
-          ws.send(JSON.stringify({ type: 'ready', attachTarget: attachment.attachTarget, mirrorName: attachment.mirrorName, mode, selectionAck: true, windowId }));
+          ws.send(JSON.stringify({
+            type: 'ready', attachTarget: attachment.attachTarget, mirrorName: attachment.mirrorName,
+            mode, selectionAck: true, windowId, historySelection: process.env.TMUX_WEB_MOUSE !== '0',
+          }));
         }
         ws.send(Buffer.from(data, 'utf8'));
         void drain();
