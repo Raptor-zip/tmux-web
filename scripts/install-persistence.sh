@@ -132,6 +132,14 @@ TimeoutStopSec=60
 [Install]
 WantedBy=default.target
 EOF
+  # tmux はペインごとに tmux-spawn-*.scope を作る。順序を決めないと停止時に全ペインが
+  # 保存より先に終了し、動いていたエージェントが「何も動いていない」と記録される。
+  # 停止は起動の逆順なので、Before= で「保存 → ペインの終了」の順になる。
+  mkdir -p "$UNIT_DIR/tmux-spawn-.scope.d"
+  cat > "$UNIT_DIR/tmux-spawn-.scope.d/tmux-web.conf" <<EOF
+[Unit]
+Before=tmux-web-tmux.service
+EOF
   systemctl --user daemon-reload
   systemctl --user enable --now tmux-web-tmux.service >/dev/null
   say "tmux の自動起動・停止時保存を登録しました : tmux-web-tmux.service"
@@ -141,7 +149,7 @@ cat <<EOS
 
   これで:
     ・15 分ごとに構成が自動保存されます（$HOME/.local/share/tmux/resurrect/）
-    ・tmux サーバが次に起動したとき、自動で復元されます
+    ・tmux サーバが次に起動したとき、自動で復元されます（Claude / Codex は会話ごと）
     ・systemd があれば、PC 起動時に tmux も立ち上がり、停止時にも保存します
 
   今すぐ保存    : $REPO_DIR/scripts/resurrect-autosave.sh

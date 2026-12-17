@@ -858,6 +858,8 @@ set -g @resurrect-dir '~/.local/share/tmux/resurrect'
 set -g @resurrect-capture-pane-contents 'off'
 set -g @continuum-save-interval '@@SAVE_INTERVAL@@'
 set -g @continuum-restore 'on'
+set -g @resurrect-processes '"~claude --resume" "~codex resume"'
+set -g @resurrect-hook-post-save-layout '@@REPO_DIR@@/scripts/resurrect-agents.py'
 set -g @resurrect-hook-post-save-all 'claude-sessions --save >/dev/null 2>&1; @@REPO_DIR@@/scripts/resurrect-strip-mirrors.sh >/dev/null 2>&1; @@REPO_DIR@@/scripts/resurrect-strip-idle.sh >/dev/null 2>&1 || true'
 ```
 
@@ -899,10 +901,22 @@ continuum に任せる。
 systemd が使えない環境では従来どおり continuum の 15 分間隔にフォールバックする。
 その場合はブラウザだけで使わず、端末から 1 つ attach しておく必要がある。
 
-戻るのはウィンドウ構成・ペイン分割・作業ディレクトリ・画面内容まで。
-**実行中のプロセスは戻らない**。claude は意図的に復元対象から外してある
-（起動時に大量の claude が立ち上がると困るため）。会話を続きから開くには
-`claude-sessions --last --tmux` を使う。
+戻るのはウィンドウ構成・ペイン分割・作業ディレクトリと、**保存時に動いていた Claude / Codex の会話**。
+保存のたびに `scripts/resurrect-agents.py` がペインごとの会話を調べ、`claude --resume <id>` /
+`codex resume <id>` として記録する。復元時は同じペインでその会話が開く。作業の途中だった場合も
+自動では再開しないので、続きは指示を送る。`--yolo` などの起動時の指定は引き継ぐ。
+
+- 会話の特定は、Claude が `~/.claude/sessions/<pid>.json`、Codex が開いている記録ファイル、
+  または端末タイトル（会話名とフォルダー名）と `~/.codex/state_5.sqlite` の照合による
+- まだ発言していない会話や、特定できない会話は起動せず、シェルだけが戻る
+- フォルダーを信頼するかの確認が出た場合は、そのペインで答える
+- エージェント以外の実行中のプロセスは、resurrect の既定（vim・less・top など）を除いて戻らない
+
+PC の停止時は、ペインを終了させる前に保存する。tmux がペインごとに作る `tmux-spawn-*.scope` に
+`~/.config/systemd/user/tmux-spawn-.scope.d/tmux-web.conf` で順序を付けている。これが無いと
+エージェントが終了したあとの状態を保存してしまう。
+
+復元されなかった会話は `claude-sessions --last --tmux` でも開ける。
 
 `claude-sessions` はこのリポジトリではなく
 [agent-config](https://github.com/Raptor-zip/agent-config) の `bin/` にある
@@ -982,11 +996,10 @@ tmux-web は attach するとき対象と同じグループにミラーセッシ
 
 `scripts/resurrect-strip-idle.sh` を、ミラーを落としたあとに post-save フックから呼んでいる。
 
-resurrect はウィンドウを全部保存して全部戻すが、claude などのエージェントは復元の対象外
-（勝手に起こさない）。そのままだと、再起動のたびに昔のウィンドウが素の bash で戻ってきて
+resurrect はウィンドウを全部保存して全部戻す。そのままだと、再起動のたびに昔のウィンドウが素の bash で戻ってきて
 溜まっていく。このスクリプトは、全ペインがシェルだけ（保存ファイルの子プロセス欄が空）の
 ウィンドウを保存から外す。次の再起動で戻るのは、保存した時点で何かが動いていたものだけになる。
-エージェントの会話そのものは `claude-sessions --last --tmux` で戻せる。
+動いていたエージェントは会話ごと記録されるので、ここでは落とさない。
 
 セッションのウィンドウが全部未使用のときは、アクティブな 1 枚だけ残す。セッションごと
 消すと、それを原本にしているグループのセッションが復元できなくなるため。
@@ -1081,6 +1094,7 @@ scripts/
   install-service.sh          systemd --user への登録
   install-persistence.sh      セッション保存・復元の仕組みを入れる
   resurrect-autosave.sh       systemd タイマーから叩く保存（status バーに依存しない）
+  resurrect-agents.py         保存ファイルに Claude / Codex の会話を記録し、列ずれを直す
   resurrect-strip-mirrors.sh  保存ファイルからミラーセッションを落とす
   resurrect-strip-idle.sh     保存ファイルから未使用（シェルだけ）のウィンドウを落とす
   tailscale-serve.sh          tailnet に公開する
