@@ -1,4 +1,5 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { fetchSftpInfo, type SftpInfo } from '../api';
 import { Modal } from './Modal';
 import { Dialog, type DialogSpec } from './Dialog';
 import { Icon } from './Icon';
@@ -63,6 +64,44 @@ function Choice<T extends string>({ label, hint, value, options, onChange }: {
         onClick={() => { if (o.value !== value) onChange(o.value); }}>{o.label}</button>)}
     </div>
   } />;
+}
+
+
+/**
+ * 別の PC の Files（Nautilus など）から、このPCのファイルを SFTP（Tailscale 内の SSH）で開く設定。
+ * 接続元の PC で設定コマンドを 1 回実行すると、鍵の登録とサイドバーへの追加まで済む。
+ */
+function FilesAccess({ id }: { id: string }) {
+  const [info, setInfo] = useState<SftpInfo | null>(null);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchSftpInfo('local', true).then(value => { if (live) setInfo(value); })
+      .catch(err => { if (live) setError((err as Error).message); });
+    return () => { live = false; };
+  }, []);
+  async function copy() {
+    if (!info) return;
+    try {
+      await navigator.clipboard.writeText(info.setupCommand);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) { setError(`コピーできませんでした: ${(err as Error).message}`); }
+  }
+  if (error) return <Row id={`${id}-files`} label="Files から接続" hint={error} control={null} />;
+  if (!info) return <Row id={`${id}-files`} label="Files から接続" control={<output className="settings-hint">確認中…</output>} />;
+  if (!info.ssh) return <Row id={`${id}-files`} label="Files から接続"
+    hint="このPCで SSH サーバーが動いていません。端末で sudo apt install openssh-server を実行してください。" control={null} />;
+  return <>
+    <Row id={`${id}-files`} label="Files から接続"
+      hint={`別の Linux PC で次のコマンドを 1 回実行すると、Files の左側に「${info.label}」が加わります（Tailscale の中だけで接続します）。`}
+      control={<button type="button" className="btn" onClick={() => void copy()}>{copied ? 'コピーしました' : 'コマンドをコピー'}</button>} />
+    <pre className="settings-command" tabIndex={0} aria-label="設定コマンド">{info.setupCommand}</pre>
+    <Row id={`${id}-files-open`} label="この PC の Files で開く"
+      hint={`${info.url}　登録済みの鍵: ${info.keys.length ? info.keys.map(k => k.comment || k.type).join('、') : 'なし'}`}
+      control={<a className="btn" href={info.url}><Icon name="folder" />開く</a>} />
+  </>;
 }
 
 /**
@@ -151,6 +190,7 @@ export function Settings({ versions, onOpenShortcuts, onClose }: {
           danger: false,
           onSubmit: () => setMode(next),
         })} />
+        <FilesAccess id={fontId} />
       </section>
       <section aria-labelledby={`${fontId}-app`}>
         <h3 id={`${fontId}-app`}><Icon name="grid" />アプリ</h3>

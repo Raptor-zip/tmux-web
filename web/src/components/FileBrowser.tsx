@@ -1,6 +1,7 @@
 import { Icon } from './Icon';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { fetchFiles, openFile, uploadFile, archiveFiles, createTransferFolder, isSameFile, type FileEntry, type FileListing } from '../api';
+import { fetchFiles, openFile, uploadFile, archiveFiles, createTransferFolder, isSameFile, fetchSftpInfo, sftpFolderUrl, type FileEntry, type FileListing, type SftpInfo } from '../api';
+import { deviceOf } from '../devices';
 import { readDrop, readFolderSelection, type TransferEntry } from '../file-transfer';
 import { readTextPreview } from '../file-preview';
 
@@ -28,6 +29,13 @@ function formatSize(bytes: number) {
 }
 
 export function FileBrowser({ paneId, deviceName, onClose }: { paneId: string; deviceName: string; onClose(): void }) {
+  // 別の PC の Files で同じフォルダーを開くための sftp:// リンク（SSH サーバーが動いているときだけ出す）
+  const [sftp, setSftp] = useState<SftpInfo | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchSftpInfo(deviceOf(paneId)).then(info => { if (live) setSftp(info.ssh ? info : null); }).catch(() => {});
+    return () => { live = false; };
+  }, [paneId]);
   const [transfer, setTransfer] = useState<{ done: number; total: number; name: string } | null>(null);
   const [notice, setNotice] = useState('');
   const [archiving, setArchiving] = useState(false);
@@ -263,6 +271,8 @@ export function FileBrowser({ paneId, deviceName, onClose }: { paneId: string; d
                 <option value="copy">コピー</option><option value="sync">同期（同名ファイルを更新）</option>
               </select>
               <button className="btn" disabled={!listing || loading || busy} onClick={() => void downloadFolder()}><Icon name="download" />{archiving ? '準備中…' : 'フォルダーを保存'}</button>
+              {sftp && listing && <a className="btn" href={sftpFolderUrl(sftp, [listing.root, directory].filter(Boolean).join('/'))}
+                title="この PC の Files（Nautilus）で開きます。初回は設定の『Files から接続』を済ませてください"><Icon name="folder" />Files で開く</a>}
             </div>
             {transfer && <div className="file-transfer-status" role="status"><span>{transfer.total > 0 && `${transfer.done + 1} / ${transfer.total}：`}{transfer.name}</span><progress aria-label="アップロードの進み具合" max={transfer.total || 1} value={transfer.total ? transfer.done : undefined} /><button className="btn" onClick={() => uploadController.current?.abort()}>送信を中止</button></div>}
             {notice && <p className="file-transfer-status" role="status">{notice}</p>}

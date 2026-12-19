@@ -22,6 +22,7 @@ import { createDevices } from './devices.js';
 import { installDevice } from './device.js';
 import { installAgentActivity } from './agent-activity.js';
 import { installFiles } from './files.js';
+import { installSftp } from './sftp.js';
 import { installWorkspaces } from './workspaces.js';
 import { createApprovals } from './approvals.js';
 import { cleanupOrphanMirrors } from './attach.js';
@@ -118,6 +119,7 @@ approvals.install(app);
 installWorkspaces(app, async (id) => (await snapshot()).panes.find(pane => pane.id === id));
 
 installFiles(app, async (id) => (await snapshot()).panes.find((pane) => pane.id === id));
+installSftp(app);
 
 installDevice(app);
 const screenCapture = installScreen(app);

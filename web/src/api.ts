@@ -296,3 +296,31 @@ export async function fetchAgentActivity(device: string, from: number, to: numbe
 }
 
 export const fetchVersion = (signal?: AbortSignal) => request<{ build: string | null }>('/api/version', { signal, cache: 'no-store' });
+
+/** 別の PC の Files（Nautilus など）から SFTP で開くための接続情報。 */
+export interface SftpInfo {
+  user: string;
+  host: string;
+  home: string;
+  label: string;
+  /** このPCで SSH サーバーが待ち受けているか */
+  ssh: boolean;
+  url: string;
+  /** 接続元の PC で実行する設定コマンド */
+  setupCommand: string;
+  keys: { type: string; comment: string }[];
+}
+const sftpCache = new Map<string, Promise<SftpInfo>>();
+export function fetchSftpInfo(device = 'local', fresh = false) {
+  if (fresh || !sftpCache.has(device)) {
+    const pending = request<SftpInfo>(devicePath(device, '/api/sftp'));
+    pending.catch(() => sftpCache.delete(device));
+    sftpCache.set(device, pending);
+  }
+  return sftpCache.get(device)!;
+}
+/** sftp://ユーザー@ホスト/絶対パス */
+export function sftpFolderUrl(info: Pick<SftpInfo, 'user' | 'host'>, dir: string) {
+  const path = (dir.startsWith('/') ? dir : `/${dir}`).split('/').map(encodeURIComponent).join('/');
+  return `sftp://${encodeURIComponent(info.user)}@${info.host}${path}`;
+}

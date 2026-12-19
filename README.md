@@ -321,6 +321,24 @@ API は集計方式、エージェント名、プロジェクト名（作業デ�
 同期は手動で送信元から送信先へ行い、送信元と送信先の既存項目の削除は行わない。
 上限は1ファイル50MB。フォルダー内の隠し項目、`node_modules`、`__pycache__` は送信対象外。
 
+### 別のPCの Files（Nautilus）から開く
+
+Tailscale の中で SSH（SFTP）を使い、別の Linux PC の Files からこのPCのファイルを閲覧・編集・ドラッグ＆ドロップできる。
+大きなファイルや大量のファイルも上限なく扱える。このPCでは OpenSSH サーバーが動いている必要がある（`sudo apt install openssh-server`）。
+
+1. **表示と接続** の **Files から接続** で **コマンドをコピー** を押す。
+2. 接続元のPCの端末で、そのコマンド（`curl -fsSL https://<このPC>:8443/api/sftp/setup.sh | bash`）を 1 回実行する。
+3. Files の左側にこのPCの名前（`TMUX_WEB_DEVICE_NAME`）が加わる。以後はそこから開ける。
+
+設定コマンドは次を行う。何度実行しても重複しない。
+
+- 接続元の SSH 鍵を使う（無ければ `~/.ssh/id_ed25519` を作る）
+- 公開鍵を tmux-web 経由でこのPCの `~/.ssh/authorized_keys` に登録する。Tailscale Serve の本人確認を通った利用者だけが登録できる
+- このPCのホスト鍵を tmux-web から受け取って `known_hosts` に書く（初回の確認が出ない）
+- `ssh -n -o BatchMode=yes` で接続を確かめ、GTK のブックマーク（`~/.config/gtk-3.0/bookmarks`）に `sftp://<ユーザー>@<このPC>/home/<ユーザー>` を足す
+
+設定のあとは、ファイル一覧（作業フォルダーを開く）の **Files で開く** で、表示中のフォルダーを手元の Files で直接開ける（`sftp://` のリンクをブラウザが Files に渡す）。
+
 ### リモートデスクトップ
 
 新規メニュー（＋▾）の「リモートデスクトップ ▸」から、この PC のデスクトップを表示・操作できる。
