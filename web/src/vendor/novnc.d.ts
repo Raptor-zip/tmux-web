@@ -23,7 +23,15 @@ declare module '@novnc/novnc' {
     };
     /** noVNC 内部のキーボード。押したままのキーを離す API が公開されていないため参照する */
     protected _keyboard?: { _allKeysUp?(): void };
-    static messages: { clientEncodings(sock: unknown, encodings: number[]): void };
+    protected _rfbConnectionState: string;
+    protected _mouseButtonMask: number;
+    protected _display: { absX(x: number): number; absY(y: number): number };
+    protected _flushMouseMoveTimer(x: number, y: number): void;
+    protected _handleMouseButton(x: number, y: number, bmask: number): void;
+    static messages: {
+      clientEncodings(sock: unknown, encodings: number[]): void;
+      pointerEvent(sock: unknown, x: number, y: number, mask: number): void;
+    };
     disconnect(): void;
     focus(): void;
     sendKey(keysym: number, code?: string, down?: boolean): void;
