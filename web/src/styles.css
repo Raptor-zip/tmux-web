@@ -1700,7 +1700,9 @@ button:focus-visible, select:focus-visible, .tab:focus-visible { outline: 2px so
 /* デスクトップを隠しても端末DOMと配置を維持する。 */
 .desktop-shell { height: var(--app-height, 100dvh); display: flex; flex-direction: column; min-width: 0; }
 .desktop-bar { display: flex; flex: none; min-height: 34px; padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); gap: 2px; align-items: stretch; background: #181818; border-bottom: 1px solid var(--border-strong); }
-.desktop-tabs { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
+/* 移動中のガラスのレンズはタブ列より大きくなる。スクロールバーを出さず、縦にも動かさない */
+.desktop-tabs { display: flex; align-items: stretch; min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; }
+.desktop-tabs::-webkit-scrollbar { display: none; }
 .desktop-slot { display: flex; flex: none; align-items: stretch; position: relative; }
 .desktop-tab, .desktop-add { border: 0; color: var(--fg-dim); background: transparent; cursor: pointer; }
 .desktop-tab { display: flex; gap: 7px; align-items: center; min-height: 33px; padding: 0 12px; border-bottom: 2px solid transparent; max-width: 220px; }

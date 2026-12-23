@@ -105,7 +105,7 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
   server.on('upgrade',(req,socket,head)=>{if(!/\/desktop(\?|$)/.test(req.url)){socket.destroy();return;}wss.handleUpgrade(req,socket,head,ws=>fakeRfb(ws));});}
  const browser=process.env.BROWSER_ENGINE==='webkit'
   ? await webkit.launch({headless:true,...(process.env.WEBKIT_BIN?{executablePath:process.env.WEBKIT_BIN}:{})})
-  : await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||'/home/somak/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome',args:['--no-sandbox',...(process.env.CHROME_ARGS?process.env.CHROME_ARGS.split(' '):[])]});
+  : await chromium.launch({headless:true,...(process.env.WORKSPACE_TABS_CHECK?{ignoreDefaultArgs:['--hide-scrollbars']}:{}),executablePath:process.env.CHROME_BIN||'/home/somak/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome',args:['--no-sandbox',...(process.env.CHROME_ARGS?process.env.CHROME_ARGS.split(' '):[])]});
  const results=[];
  try{
  for(const scene of scenes.filter(scene=>!process.env.SCREENS || process.env.SCREENS.split(',').includes(scene.name))){
@@ -370,6 +370,11 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
   if(phase==='after' && process.env.SIDEBAR_CHECK && (scene.name==='desktop-controls' || scene.name==='tablet-two')){
    await require('./sidebar.cjs')(page,{scene,out,requests:apiRequests,screenshots:!process.env.NO_SCREENSHOTS});
    assert.deepEqual(errors,[],'sidebar runtime errors');
+  }
+  if(process.env.WORKSPACE_TABS_CHECK && scene.name==='desktop-controls'){
+   await require('./workspace-tabs.cjs')(page,{scene,out,screenshots:!process.env.NO_SCREENSHOTS});
+   assert.deepEqual(errors,[],'workspace tabs runtime errors');
+   await context.close();continue;
   }
   if(phase==='after' && process.env.SETTINGS_CHECK && (scene.name==='desktop-controls' || scene.name==='mobile-panels')){
    await require('./settings.cjs')(page,{scene,terminalTransports,out});

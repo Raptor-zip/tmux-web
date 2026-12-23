@@ -291,7 +291,9 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
       <WorkspaceBrand />
       <span className="bar-slot" ref={setLeadSlot} />
       {phoneHead && <span className="bar-slot" ref={setPhoneSlot} />}
-      <div className="desktop-tabs" data-glass-host="" role="tablist" aria-label="ワークスペース" ref={list} onScroll={cancelPress}>
+      <div className="desktop-tabs" data-glass-host="" role="tablist" aria-label="ワークスペース" ref={list} onScroll={cancelPress}
+        // スクロールバーは出さないので、あふれたタブは縦ホイールでも送れるようにする（端末のタブ列と同じ）
+        onWheel={e => { if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY; }}>
         {!phoneHead && !touchInput && <GlassLens value={state.activeId} />}
         {state.items.map((desktop, index) => <div className="desktop-slot" key={desktop.id}>
           <button id={`desktop-tab-${desktop.id}`} data-desktop-id={desktop.id} className={`desktop-tab ${desktop.id === state.activeId ? 'on' : ''} ${dropDesktopId === desktop.id ? 'drop-target' : ''}`} role="tab" aria-selected={desktop.id === state.activeId}
