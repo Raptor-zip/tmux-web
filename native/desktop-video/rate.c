@@ -29,28 +29,56 @@ bool rate_init(Rate *r, int width, int height, int quality, double now) {
 
 void rate_free(Rate *r) { free(r->shown); memset(r, 0, sizeof *r); }
 
-int rate_compare(Rate *r, const uint8_t *previous, const uint8_t *current, int stride) {
-  int changed = 0;
-  if (!previous) {
-    memset(r->shown, RATE_STALE, (size_t)r->cols * r->rows);
-    return r->cols * r->rows;
-  }
-  for (int row = 0; row < r->rows; row++) {
-    uint8_t *shown = r->shown + (size_t)row * r->cols;
-    uint8_t hit[4096] = { 0 };
-    int left = r->cols;
-    int end = row * 16 + 16 < r->height ? row * 16 + 16 : r->height;
-    for (int y = row * 16; y < end && left; y++) {
-      const uint8_t *a = previous + (size_t)y * stride, *b = current + (size_t)y * stride;
-      if (!memcmp(a, b, (size_t)r->width * 4)) continue;
-      for (int col = 0; col < r->cols; col++) {
-        if (hit[col]) continue;
-        size_t n = col == r->cols - 1 ? (size_t)(r->width - col * 16) * 4 : 64;
-        if (memcmp(a + col * 64, b + col * 64, n)) { hit[col] = 1; shown[col] = RATE_STALE; changed++; left--; }
+void rate_invalidate(Rate *r) { memset(r->shown, RATE_STALE, (size_t)r->cols * r->rows); }
+
+/* 16 行分。変化した列の範囲を first..last に入れる。 */
+static int update_row(Rate *r, int row, uint8_t *screen, int stride, const uint8_t *patch, int patch_stride, Box box, int *first, int *last) {
+  uint8_t hit[4096] = { 0 };
+  int changed = 0, from = box.x / 16, cols = (box.w + 15) / 16;
+  int end = row * 16 + 16 < box.y + box.h ? row * 16 + 16 : box.y + box.h;
+  uint8_t *shown = r->shown + (size_t)row * r->cols + from;
+  for (int y = row * 16; y < end; y++) {
+    uint8_t *a = screen + (size_t)y * stride + (size_t)box.x * 4;
+    const uint8_t *b = patch + (size_t)(y - box.y) * patch_stride;
+    if (!memcmp(a, b, (size_t)box.w * 4)) continue;
+    for (int col = 0; col < cols; col++) {
+      size_t n = col == cols - 1 ? (size_t)(box.w - col * 16) * 4 : 64;
+      if (!hit[col]) {
+        if (!memcmp(a + col * 64, b + col * 64, n)) continue;
+        hit[col] = 1;
+        shown[col] = RATE_STALE;
+        changed++;
+        if (from + col < *first) *first = from + col;
+        if (from + col > *last) *last = from + col;
       }
+      memcpy(a + col * 64, b + col * 64, n);
     }
   }
   return changed;
+}
+
+int rate_update(Rate *r, uint8_t *screen, int stride, const uint8_t *patch, int patch_stride, Box box, Box *changed) {
+  int count = 0, left = r->cols, right = -1, top = r->rows, bottom = -1;
+#pragma omp parallel for num_threads(work_threads()) if ((long)box.w * box.h > 500000) reduction(+:count) reduction(min:left,top) reduction(max:right,bottom)
+  for (int row = box.y / 16; row < (box.y + box.h + 15) / 16; row++) {
+    int n = update_row(r, row, screen, stride, patch, patch_stride, box, &left, &right);
+    if (!n) continue;
+    count += n;
+    if (row < top) top = row;
+    if (row > bottom) bottom = row;
+  }
+  if (!count) return 0;
+  int x = left * 16, y = top * 16, x2 = right * 16 + 16, y2 = bottom * 16 + 16;
+  if (changed->w) {
+    if (changed->x + changed->w > x2) x2 = changed->x + changed->w;
+    if (changed->y + changed->h > y2) y2 = changed->y + changed->h;
+    if (changed->x < x) x = changed->x;
+    if (changed->y < y) y = changed->y;
+  }
+  if (x2 > r->width) x2 = r->width;
+  if (y2 > r->height) y2 = r->height;
+  *changed = (Box){ x, y, x2 - x, y2 - y };
+  return count;
 }
 
 int rate_pick(Rate *r, bool key, bool refine, double bps, double factor, double now) {

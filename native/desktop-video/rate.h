@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "shrink.h"
+
 /** フレームごとの QP を決める。
  * 画面を 16x16 のブロックに分け、変化した数と、粗いまま映っている数から符号量を見積もる。
  * 大きな変化は粗い 1 枚で素早く送り、余裕ができたら同じ画面を細かい QP で上書きする。
@@ -22,8 +24,11 @@ typedef struct {
 
 bool rate_init(Rate *r, int width, int height, int quality, double now);
 void rate_free(Rate *r);
-/** 直前の画面と比べ、変化したブロック数を返す。previous が NULL なら全体。 */
-int rate_compare(Rate *r, const uint8_t *previous, const uint8_t *current, int stride);
+/** 画面全体を未送信にする。 */
+void rate_invalidate(Rate *r);
+/** 取り込んだ矩形 patch を手元の画面 screen と比べて写し、変化したブロック数を返す。
+ * box の左上は 16 の倍数。changed は変化したブロックを含むように広げる（w = 0 なら空）。 */
+int rate_update(Rate *r, uint8_t *screen, int stride, const uint8_t *patch, int patch_stride, Box box, Box *changed);
 /** factor は通信状況による倍率。細い回線では QP の上限も緩める。 */
 int rate_pick(Rate *r, bool key, bool refine, double bits_per_second, double factor, double now);
 void rate_done(Rate *r, bool key, int qp, size_t bytes);

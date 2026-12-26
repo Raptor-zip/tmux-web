@@ -165,7 +165,7 @@ export function createDesktopVideo({
       const env = environment();
       child = spawnHelper(binary, [
         '--display', env.DISPLAY, '--scale', options.scale, '--interval', options.interval, '--quality', options.quality,
-      ], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+      ], { env: { OMP_WAIT_POLICY: 'passive', ...env }, stdio: ['pipe', 'pipe', 'pipe'] }); // 並列処理の待ち時間に CPU を回さない
     } catch (err) { fail(err.message); return; }
     child.once('error', () => fail('GPU 映像のヘルパーを起動できませんでした'));
     child.once('close', () => fail('GPU 映像の配信が終了しました'));

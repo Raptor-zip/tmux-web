@@ -7,6 +7,7 @@ import type { ScreenContext } from '../commands';
 import { screenMenuItems } from '../menus';
 import { DESKTOP_SETTINGS_KEY, desktopPresets, loadDesktopSettings, vncSettings, type DesktopSettings } from '../desktop-settings';
 import { claimScreen, joinScreen, ownsScreen, releaseScreen, screenOwner, type ScreenLeaseEntry } from '../screen-lease';
+import { displayPixels, videoScale } from '../desktop-video/scale';
 import type { LosslessRFB } from '../vendor/lossless-rfb';
 import type { DesktopVideo } from '../desktop-video/client';
 import type { VideoConfig } from '../desktop-video/protocol';
@@ -141,7 +142,7 @@ function ScreenQuality({ settings, info, onApply, onClose }: { settings: Desktop
             <option value="video">GPU 映像 H.264（滑らか・低遅延）</option><option value="jpeg">VNC・JPEG（通信量を削減）</option><option value="lossless">VNC・可逆圧縮（文字を鮮明に）</option>
           </select></label>
           <label>配信サイズ<select value={draft.scale} onChange={e => setDraft(v => ({ ...v, scale: e.target.value as DesktopSettings['scale'] }))}>
-            <option value="1">100%（縮小なし）</option><option value="0.75">75%</option><option value="0.5">50%</option>
+            <option value="1">{draft.video ? '自動（最大 100%）' : '100%（縮小なし）'}</option><option value="0.75">75%</option><option value="0.5">50%</option>
           </select></label>
           <label>更新間隔<select value={draft.interval} onChange={e => setDraft(v => ({ ...v, interval: e.target.value as DesktopSettings['interval'] }))}>
             <option value="16">16 ms（滑らか・高負荷）</option><option value="33">33 ms（標準）</option><option value="66">66 ms（負荷を抑える）</option><option value="100">100 ms（省通信）</option>
@@ -149,7 +150,7 @@ function ScreenQuality({ settings, info, onApply, onClose }: { settings: Desktop
           <label>{draft.video ? '映像の品質' : 'JPEG 品質'}：{draft.quality}<input type="range" min="0" max="9" value={draft.quality} disabled={draft.lossless} onChange={e => setDraft(v => ({ ...v, quality: Number(e.target.value) }))} /></label>
           <label>圧縮レベル：{draft.compression}<input type="range" min="0" max="9" value={draft.compression} disabled={draft.video} onChange={e => setDraft(v => ({ ...v, compression: Number(e.target.value) }))} /></label>
         </div>
-        <p>圧縮レベルは VNC 用です。上げると通信量は減り、処理負荷は増えます。配信サイズはこの接続だけに適用します。更新間隔は目安で、FPS の保証ではありません。</p>
+        <p>圧縮レベルは VNC 用です。上げると通信量は減り、処理負荷は増えます。配信サイズはこの接続だけに適用します。GPU 映像では、これを上限に、GPU で扱えて手元の画面に足りる大きさを自動で選びます。更新間隔は目安で、FPS の保証ではありません。</p>
       </details>
       <p className="screen-quality-help">ふだんは「GPU 映像」。接続先かブラウザが対応していないときは、自動で VNC に切り替わります。VNC では、同じ LAN なら「LAN 高画質」、回線が遅いときは「低遅延」、文字を読むときは「文字くっきり」。</p>
       <div className="dialog-actions">
@@ -208,6 +209,8 @@ export const RemoteScreen = forwardRef<ScreenHandle, Props>(function RemoteScree
   const [path, setPath] = useState<ScreenPath | null>(null);
   const video = useRef<DesktopVideo | null>(null);
   const videoStats = useRef<VideoStats | null>(null);
+  /** 映像で受け取っている縮小率と、いまの表示方法で選び直す関数 */
+  const videoSize = useRef<{ scale: DesktopSettings['scale']; choose(): DesktopSettings['scale'] } | null>(null);
   /** 映像が失敗したデバイスと理由。選び直すか「再接続」するまで VNC を使い、切り替えを繰り返さない。
    * closed = 復号ではなく通信が切れた。隠れて切断したあとの接続では、もう一度映像を試す
    */
@@ -403,7 +406,7 @@ export const RemoteScreen = forwardRef<ScreenHandle, Props>(function RemoteScree
     };
     viewport.current?.replaceChildren();
     setConnected(false); setError(''); setSourceSize(''); setMessage('画面を確認中…');
-    setPath(null); videoStats.current = null;
+    setPath(null); videoStats.current = null; videoSize.current = null;
     void fetchDesktopStatus(controller.signal, selectedDeviceId).then(async status => {
       if (controller.signal.aborted) return;
       if (!status.available) throw new Error(status.error || '画面に接続できません');
@@ -463,8 +466,11 @@ export const RemoteScreen = forwardRef<ScreenHandle, Props>(function RemoteScree
           setNotice(`GPU 映像が使えないため、VNC に切り替えました（${message}）`);
           setAttempt(v => v + 1);
         };
+        const choose = () => videoScale(settings.scale, { width: status.width!, height: status.height! }, fitRef.current ? displayPixels() : null);
+        const scale = choose();
+        videoSize.current = { scale, choose };
         try {
-          screenVideo = startDesktopVideo(rfb.videoCanvas!, wsUrl('/ws/desktop-video', { scale: settings.scale, interval: settings.interval, quality: settings.quality }, selectedDeviceId), event => {
+          screenVideo = startDesktopVideo(rfb.videoCanvas!, wsUrl('/ws/desktop-video', { scale, interval: settings.interval, quality: settings.quality }, selectedDeviceId), event => {
             if (controller.signal.aborted) return;
             switch (event.type) {
               case 'config':
@@ -532,7 +538,12 @@ export const RemoteScreen = forwardRef<ScreenHandle, Props>(function RemoteScree
     return () => { controller.abort(); clearTimeout(timer); };
   }, [connected, wants, selectedDeviceId]);
 
-  useEffect(() => { if (client.current) client.current.scaleViewport = fit; }, [fit]);
+  useEffect(() => {
+    if (client.current) client.current.scaleViewport = fit;
+    // 原寸に替えると、縮小して受け取っている映像では粗く見える。必要な大きさが変わるときだけ繋ぎ直す
+    const size = videoSize.current;
+    if (size && size.choose() !== size.scale) setAttempt(v => v + 1);
+  }, [fit]);
   useEffect(() => { if (client.current) client.current.viewOnly = viewOnly; }, [viewOnly]);
 
   // 画面からフォーカスが外れたら、押したままのキーをリモートで離す

@@ -1,3 +1,4 @@
+import { videoScale } from '../src/desktop-video/scale';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ackMessage, keyframeMessage, parseVideoMessage, pauseMessage } from '../src/desktop-video/protocol';
@@ -232,4 +233,19 @@ test('player reports a lost connection and an unsupported codec as fatal', async
   unsupported.socket.push(configBytes());
   await settle();
   assert.deepEqual(unsupported.events.filter(event => event.type === 'fatal').map(event => event.type === 'fatal' && event.closed), [false]);
+});
+
+test('5K の画面は GPU で扱える大きさで受け取り、手元の画面に足りるだけにする', () => {
+  const five = { width: 5120, height: 2880 };
+  assert.equal(videoScale('1', five, { width: 1920, height: 1200 }), '0.5');
+  assert.equal(videoScale('1', five, { width: 2560, height: 1440 }), '0.5');
+  assert.equal(videoScale('1', five, { width: 3840, height: 2160 }), '0.75');
+  assert.equal(videoScale('1', five, { width: 5120, height: 2880 }), '0.75', 'GPU の上限を超える 100% は選ばない');
+  assert.equal(videoScale('1', five, null), '0.75', '原寸では上限いっぱい');
+  assert.equal(videoScale('0.5', five, null), '0.5', '設定を超えない');
+  const wuxga = { width: 1920, height: 1200 };
+  assert.equal(videoScale('1', wuxga, { width: 1920, height: 1200 }), '1');
+  assert.equal(videoScale('1', wuxga, { width: 5120, height: 2880 }), '1');
+  assert.equal(videoScale('1', { width: 3840, height: 2160 }, { width: 3840, height: 2160 }), '1');
+  assert.equal(videoScale('1', { width: 10240, height: 4320 }, { width: 1920, height: 1200 }), '0.5');
 });

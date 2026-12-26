@@ -136,7 +136,7 @@ function fakeVideo(ws, url) {
 
   const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, headless: true, args: (process.env.CHROME_ARGS || '').split(' ').filter(Boolean) });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: Number(process.env.DPR || 1) });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, screen: SOURCE, deviceScaleFactor: Number(process.env.DPR || 1) });
     page.on('pageerror', error => console.error('pageerror', error.message));
     page.on('console', message => { if (message.type() === 'error') console.error('console', message.text()); });
     const url = `http://localhost:${server.address().port}/`;
@@ -312,6 +312,20 @@ function fakeVideo(ws, url) {
     await page.getByRole('dialog').first().focus();
     await page.keyboard.press('Shift+Tab');
     assert.equal(await page.evaluate(() => document.activeElement === document.querySelector('.desktop-viewport canvas:not(.desktop-video)')), true);
+    await page.goto(url);
+
+    // 手元の画面のほうが小さいときは縮小して受け取り、原寸に替えたときだけ繋ぎ直す
+    const compact = await browser.newPage({ viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 } });
+    const scales = () => open(videos).map(v => v.url.get('scale'));
+    await page.goto('about:blank');
+    await compact.goto(url); await compact.locator('.desktop-connection-status.is-connected').waitFor({ timeout: 15000 });
+    await waitFor(() => scales().join() === '0.75', 'smaller video for a smaller display');
+    await compact.evaluate(() => window.screenHandle.context().setFit(false));
+    await waitFor(() => scales().join() === '1', 'full size at 1:1');
+    await compact.locator('.desktop-connection-status.is-connected').waitFor({ timeout: 15000 });
+    await compact.evaluate(() => window.screenHandle.context().setFit(true));
+    await waitFor(() => scales().join() === '0.75', 'smaller again when fitted');
+    await compact.close();
     await page.goto(url);
 
     // 画面を外したら、どの接続も残らない

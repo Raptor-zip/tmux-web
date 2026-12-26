@@ -327,6 +327,40 @@ class Odd(Base):
                     self.near(self.pixel(c, raw, config['width'] - 1, 5), (0xff, 0xcc, 0x00))
 
 
+class Large(Base):
+    """GPU の H.264 の上限（1 辺 4096）を超える 5K の画面。"""
+    size = (5120, 2880)
+
+    def test_partial_updates(self):
+        spots = [(0x3366cc, 40, 60), (0xcc3333, 2500, 1400), (0x33aa55, 4900, 90), (0xddbb22, 4960, 2700)]
+        for encoder in ENCODERS:
+            for scale, size in (('1', (3840, 2160)), ('0.75', (3840, 2160)), ('0.5', (2560, 1440))):
+                with self.subTest(encoder=encoder, scale=scale):
+                    self.canvas.rect(0x202428, 0, 0, *self.size)
+                    c = self.client('--encoder', encoder, '--scale', scale, '--interval', 16)
+                    self.assertTrue(c.quiet(), c.stderr_text)
+                    for spot in spots:
+                        self.canvas.rect(*spot, 120, 90)
+                        c.wait(lambda: False, 0.05)
+                    self.assertTrue(c.quiet())
+                    self.assertEqual(c.close(), 0)
+                    self.assertEqual((c.configs[0]['width'], c.configs[0]['height'], c.configs[0]['sourceWidth']), (*size, 5120))
+                    _, raw = decode(c)
+                    k = size[0] / 5120
+                    for color, x, y in spots:
+                        rgb = (color >> 16, color >> 8 & 255, color & 255)
+                        self.near(self.pixel(c, raw, int((x + 60) * k), int((y + 45) * k)), rgb, 16)
+                        self.near(self.pixel(c, raw, int((x + 60) * k), int((y - 30) * k)), (0x20, 0x24, 0x28), 16)
+
+    def test_own_work_is_not_congestion(self):
+        """1 枚の処理が更新間隔より長くても、回線の混雑とみなして画質を下げない。"""
+        c = self.client('--interval', 16, '--scale', '0.5', '--stats')
+        self.assertTrue(c.quiet())
+        self.animate(4, full=True, fps=30)
+        self.assertEqual(c.close(), 0)
+        self.assertNotIn(b' factor ', c.stderr_text)
+
+
 class Resize(Base):
     def test_resize(self):
         c = self.client('--interval', 16)

@@ -49,11 +49,18 @@ static int x_error;
 #define FINISH _exit  /* ドライバーの終了処理に巻き込まれない */
 #endif
 
+/* 1 回に別々に取り込む矩形の数。これより細かく分かれていたら、全体を囲む 1 つにまとめる。 */
+#define MAX_BOXES 8
+
 typedef struct {
-  XImage *image[2];               /* 直前の画面と比べるため 2 面を交互に使う */
-  XShmSegmentInfo shm[2];
-  bool attached[2];
-  int current;                    /* 最後に送った面。-1 = なし */
+  XImage *image;                  /* 取り込み先。矩形の大きさに合わせて使い回す */
+  XShmSegmentInfo shm;
+  bool attached;
+  uint8_t *screen;                /* 手元に持つ最新の画面。変わった所だけを書き換える */
+  int stride, width, height;      /* 偶数に切り詰めた範囲 */
+  bool whole;                     /* 次は全体を取り込む */
+  Box last[MAX_BOXES];            /* 直前に取り込んだ範囲（取り直し用） */
+  int last_n;
 } Capture;
 
 typedef struct {
@@ -65,6 +72,7 @@ typedef struct {
   int shm_event;
   int damage_event, fixes_event;
   Damage damage;
+  XserverRegion region;
   Capture capture;
   Encoder *encoder;
   Flow flow;
@@ -78,6 +86,8 @@ typedef struct {
   bool dirty, geometry, cursor, key, config, paused;
   bool key_asked;                 /* クライアントが求めたキーフレーム（自分の都合の key と違い、枠を待たせすぎない） */
   double dirty_at, next_capture, changed_at, refine_at, key_at;
+  double busy_until;              /* 自分の処理が終わった時刻。処理時間を回線の遅れに数えない */
+  bool eof;
   double verify_at;               /* 0 = 予定なし */
   int refine, small, failures;
   uint64_t cursor_hash;
@@ -205,25 +215,24 @@ static bool queue_cursor(App *a) {
 /* ---- 取り込み ---- */
 
 static void capture_free(App *a) {
-  for (int i = 0; i < 2; i++) {
-    XImage *image = a->capture.image[i];
-    XShmSegmentInfo *shm = &a->capture.shm[i];
-    if (a->capture.attached[i]) { XShmDetach(a->display, shm); XSync(a->display, False); }
-    if (!image) continue;
-    if (shm->shmaddr) { shmdt(shm->shmaddr); image->data = NULL; }
-    XDestroyImage(image);
+  Capture *c = &a->capture;
+  if (c->attached) { XShmDetach(a->display, &c->shm); XSync(a->display, False); }
+  if (c->image) {
+    if (c->shm.shmaddr) { shmdt(c->shm.shmaddr); c->image->data = NULL; }
+    XDestroyImage(c->image);
   }
-  memset(&a->capture, 0, sizeof a->capture);
-  a->capture.current = -1;
+  free(c->screen);
+  memset(c, 0, sizeof *c);
+  c->whole = true;
 }
 
 static bool image_ok(const XImage *i) {
   return i && i->bits_per_pixel == 32 && i->byte_order == LSBFirst && i->red_mask == 0xff0000 && i->green_mask == 0xff00 && i->blue_mask == 0xff;
 }
 
-/* MIT-SHM を 1 面用意する。使えなければ false（XGetImage に切り替える）。 */
-static bool shm_image(App *a, int i, Visual *visual, unsigned depth) {
-  XShmSegmentInfo *shm = &a->capture.shm[i];
+/* MIT-SHM の取り込み先を用意する。使えなければ false（XGetImage に切り替える）。 */
+static bool shm_image(App *a, Visual *visual, unsigned depth) {
+  XShmSegmentInfo *shm = &a->capture.shm;
   XImage *image = XShmCreateImage(a->display, visual, depth, ZPixmap, NULL, shm, (unsigned)a->cfg.src_w, (unsigned)a->cfg.src_h);
   if (!image) return false;
   shm->shmid = shmget(IPC_PRIVATE, (size_t)image->bytes_per_line * image->height, IPC_CREAT | 0600);
@@ -245,8 +254,8 @@ static bool shm_image(App *a, int i, Visual *visual, unsigned depth) {
     memset(shm, 0, sizeof *shm);
     return false;
   }
-  a->capture.image[i] = image;
-  a->capture.attached[i] = true;
+  a->capture.image = image;
+  a->capture.attached = true;
   return true;
 }
 
@@ -256,25 +265,69 @@ static bool capture_open(App *a) {
   if (!XGetWindowAttributes(a->display, a->root, &w)) return false;
   a->cfg.src_w = w.width;
   a->cfg.src_h = w.height;
-  if (a->shm_event >= 0)
-    for (int i = 0; i < 2; i++) if (!shm_image(a, i, w.visual, (unsigned)w.depth)) { capture_free(a); a->shm_event = -1; break; }
-  if (a->shm_event < 0)
-    for (int i = 0; i < 2; i++) {
-      XImage *image = XCreateImage(a->display, w.visual, (unsigned)w.depth, ZPixmap, 0, NULL, (unsigned)w.width, (unsigned)w.height, 32, 0);
-      if (image && !(image->data = malloc((size_t)image->bytes_per_line * image->height))) { XDestroyImage(image); image = NULL; }
-      if (!image) return false;
-      a->capture.image[i] = image;
-    }
-  if (!image_ok(a->capture.image[0])) { complain("この画面の色形式には対応していません（32bpp の TrueColor が必要です）"); return false; }
+  if (a->shm_event >= 0 && !shm_image(a, w.visual, (unsigned)w.depth)) a->shm_event = -1;
+  if (a->shm_event < 0) {
+    XImage *image = XCreateImage(a->display, w.visual, (unsigned)w.depth, ZPixmap, 0, NULL, (unsigned)w.width, (unsigned)w.height, 32, 0);
+    if (image && !(image->data = malloc((size_t)image->bytes_per_line * image->height))) { XDestroyImage(image); image = NULL; }
+    if (!image) return false;
+    a->capture.image = image;
+  }
+  if (!image_ok(a->capture.image)) { complain("この画面の色形式には対応していません（32bpp の TrueColor が必要です）"); return false; }
+  Capture *c = &a->capture;
+  c->width = w.width & ~1;
+  c->height = w.height & ~1;
+  c->stride = c->width * 4;
+  c->screen = calloc(1, (size_t)c->stride * c->height);
+  if (!c->screen) return false;
   return true;
 }
 
-static bool grab(App *a, XImage *image) {
+/* 矩形を取り込み先の先頭に詰めて取り込む。 */
+static bool grab(App *a, Box box) {
+  XImage *image = a->capture.image;
+  image->width = box.w;
+  image->height = box.h;
+  image->bytes_per_line = box.w * 4;
   x_error = 0;
   bool ok = a->shm_event >= 0
-    ? XShmGetImage(a->display, a->root, image, 0, 0, AllPlanes)
-    : XGetSubImage(a->display, a->root, 0, 0, (unsigned)image->width, (unsigned)image->height, AllPlanes, ZPixmap, image, 0, 0) != NULL;
+    ? XShmGetImage(a->display, a->root, image, box.x, box.y, AllPlanes)
+    : XGetSubImage(a->display, a->root, box.x, box.y, (unsigned)box.w, (unsigned)box.h, AllPlanes, ZPixmap, image, 0, 0) != NULL;
   return ok && !x_error;
+}
+
+/* 左上を 16 の倍数に揃え、画面からはみ出した分を切る。 */
+static Box snap(const Capture *c, int x, int y, int w, int h) {
+  int right = x + w < c->width ? x + w : c->width, bottom = y + h < c->height ? y + h : c->height;
+  x = x < 0 ? 0 : x & ~15;
+  y = y < 0 ? 0 : y & ~15;
+  /* 右端と下端も揃え、ブロックの一部だけを比べないようにする。 */
+  right = (right + 15) & ~15;
+  bottom = (bottom + 15) & ~15;
+  if (right > c->width) right = c->width;
+  if (bottom > c->height) bottom = c->height;
+  return (Box){ x, y, right - x, bottom - y };
+}
+
+/* 変わった範囲を求めて通知を解除する。取り込み中の更新は次の通知として必ず届く。 */
+static int damaged(App *a, bool again, Box *boxes) {
+  Capture *c = &a->capture;
+  int n = 0, count = 0;
+  XRectangle bounds;
+  XDamageSubtract(a->display, a->damage, None, a->region);
+  if (c->whole) { boxes[0] = (Box){ 0, 0, c->width, c->height }; return 1; }
+  XRectangle *rects = XFixesFetchRegionAndBounds(a->display, a->region, &count, &bounds);
+  if (count > MAX_BOXES) { rects[0] = bounds; count = 1; }
+  for (int i = 0; rects && i < count; i++) {
+    Box box = snap(c, rects[i].x, rects[i].y, rects[i].width, rects[i].height);
+    if (box.w > 0 && box.h > 0) boxes[n++] = box;
+  }
+  if (rects) XFree(rects);
+  for (int i = 0; again && i < c->last_n; i++) {
+    if (n < MAX_BOXES) { boxes[n++] = c->last[i]; continue; }
+    boxes[0] = (Box){ 0, 0, c->width, c->height };
+    return 1;
+  }
+  return n;
 }
 
 /* ---- 符号化 ---- */
@@ -293,6 +346,10 @@ static bool open_encoder(App *a, int skip) {
   a->flow.min_factor = fmin(1, MIN_BITRATE / (encoder_bitrate(a->encoder) / factor));
   return true;
 }
+
+static bool read_control(App *a);
+/* 処理の合間にも ack を受け取る。まとめて後で読むと、自分の処理時間が往復時間に混ざる。 */
+static void pump(App *a) { if (!a->eof && !read_control(a)) a->eof = true; }
 
 /* 取り込み済みの画面を符号化して送信待ちに積む。 */
 static bool queue_frame(App *a, bool refine, double captured) {
@@ -315,6 +372,7 @@ static bool queue_frame(App *a, bool refine, double captured) {
   memcpy(p + 10, data, size);
   a->frame_size = size + 14;
   if (is_key) { a->key = a->key_asked = false; a->keys++; }
+  pump(a);
   a->frames++;
   a->bytes += size;
   if (a->stats) complain("frame seq=%u key=%d size=%zu qp=%d refine=%d window=%d inflight=%d rate=%.0f", a->seq, is_key, size, encoder_takes_qp(a->encoder) ? qp : -1, refine, flow_window(&a->flow), a->flow.in_flight, encoder_bitrate(a->encoder));
@@ -323,7 +381,6 @@ static bool queue_frame(App *a, bool refine, double captured) {
 
 /* 符号化に失敗したら同じ種類を一度開き直し、それでも駄目なら次の候補へ移る。 */
 static bool recover(App *a) {
-  a->capture.current = -1;
   a->dirty = true;
   a->refine = 0;
   if (++a->failures > 4) { complain("画面を符号化できません"); return false; }
@@ -335,7 +392,7 @@ static bool recover(App *a) {
 static bool step_capture(App *a) {
   double start = now_ms();
   /* 送信枠を待っていた時間は、回線が追いついていない目安になる。 */
-  double due = a->dirty ? fmax(a->next_capture, a->dirty_at) : start;
+  double due = a->dirty ? fmax(fmax(a->next_capture, a->dirty_at), a->busy_until) : start;
   if (a->geometry) {
     a->geometry = false;
     XWindowAttributes w;
@@ -347,43 +404,49 @@ static bool step_capture(App *a) {
     }
   }
   a->next_capture = fmax(a->next_capture + a->cfg.interval, start + a->cfg.interval * 0.8);
-  /* 先に通知を解除する。取り込み中の更新は次の通知として必ず届く。 */
-  XDamageSubtract(a->display, a->damage, None, None);
   bool verify = !a->dirty && !a->key && !a->config;
   a->verify_at = verify ? 0 : start + VERIFY;
   a->dirty = false;
-  int next = a->capture.current == 0 ? 1 : 0;
-  XImage *image = a->capture.image[next];
-  if (!grab(a, image)) {
-    /* 解像度の切り替え中は大きさが合わず失敗する。少し待って取り直す。 */
-    if (++a->failures > 40) { complain("画面を取り込めません (X error %d)", x_error); return false; }
-    a->dirty = a->geometry = true;
-    a->next_capture = start + 50;
-    return true;
+  Capture *c = &a->capture;
+  Box boxes[MAX_BOXES], updated = { 0, 0, 0, 0 };
+  int n = damaged(a, verify, boxes), changed = 0;
+  double grabbing = 0;
+  for (int i = 0; i < n; i++) {
+    double before = now_ms();
+    if (!grab(a, boxes[i])) {
+      /* 解像度の切り替え中は大きさが合わず失敗する。少し待って取り直す。 */
+      if (++a->failures > 40) { complain("画面を取り込めません (X error %d)", x_error); return false; }
+      a->dirty = a->geometry = c->whole = true;
+      a->next_capture = start + 50;
+      return true;
+    }
+    grabbing += now_ms() - before;
+    changed += rate_update(&a->rate, c->screen, c->stride, (const uint8_t *)c->image->data, c->image->bytes_per_line, boxes[i], &updated);
+    pump(a);
   }
-  double grabbed = now_ms();
+  if (c->whole) { rate_invalidate(&a->rate); updated = boxes[0]; changed = 1; }
+  c->whole = false;
+  if (!verify) { memcpy(c->last, boxes, sizeof boxes[0] * (size_t)n); c->last_n = n; }
   a->captures++;
-  const char *previous = a->capture.current >= 0 ? a->capture.image[a->capture.current]->data : NULL;
-  int changed = rate_compare(&a->rate, (const uint8_t *)previous, (const uint8_t *)image->data, image->bytes_per_line);
   /* 描き直されただけで絵が同じなら送らない。 */
-  if (!changed && !a->key) { a->same++; return true; }
+  if (!changed && !a->key) { a->same++; a->busy_until = now_ms(); return true; }
   if (verify) a->missed++;
   double compared = now_ms();
-  a->capture.current = next;
-  if (encoder_load(a->encoder, (const uint8_t *)image->data, image->bytes_per_line) < 0) return recover(a);
+  if (encoder_load(a->encoder, c->screen, c->stride, &updated) < 0) return recover(a);
+  pump(a);
   double loaded = now_ms();
   a->refine = 0;
   if (!queue_frame(a, false, start)) return recover(a);
   a->failures = 0;
   double done = now_ms();
   flow_late(&a->flow, fmin(fmax(start - due - 2, 0), a->cfg.interval * 2));
-  a->sum_grab += grabbed - start;
-  a->sum_compare += compared - grabbed;
+  a->sum_grab += grabbing;
+  a->sum_compare += compared - start - grabbing;
   a->sum_load += loaded - compared;
   a->sum_encode += done - loaded;
   a->sum_total += done - start;
   a->max_total = fmax(a->max_total, done - start);
-  a->changed_at = done;
+  a->changed_at = a->busy_until = done;
   a->refine = !encoder_takes_qp(a->encoder) || rate_coarse(&a->rate) ? REFINE_MAX : 0;
   a->small = 0;
   a->refine_at = done + QUIET;
@@ -393,6 +456,7 @@ static bool step_capture(App *a) {
 static bool step_refine(App *a) {
   double start = now_ms();
   if (!queue_frame(a, true, start)) return recover(a);
+  a->busy_until = now_ms();
   a->refined++;
   a->refine--;
   a->refine_at = start + fmax(REFINE_INTERVAL, a->cfg.interval);
@@ -458,7 +522,7 @@ static int run(App *a) {
   sigdelset(&open, SIGTERM);
   sigdelset(&open, SIGINT);
   sigdelset(&open, SIGHUP);
-  while (!stop_signal) {
+  while (!stop_signal && !a->eof) {
     read_events(a);
     double now = now_ms(), wake = INFINITY;
     if (!a->out_used && !a->paused) {
@@ -538,6 +602,7 @@ static bool open_display(App *a) {
   XSelectInput(a->display, a->root, StructureNotifyMask);
   XFixesSelectCursorInput(a->display, a->root, XFixesDisplayCursorNotifyMask);
   a->damage = XDamageCreate(a->display, a->root, XDamageReportNonEmpty);
+  a->region = XFixesCreateRegion(a->display, NULL, 0);
   return true;
 }
 
@@ -602,7 +667,7 @@ static bool parse(App *a, int argc, char **argv) {
 
 int main(int argc, char **argv) {
   App a = { .cfg = { .scale = 1, .interval = 33, .quality = 6 }, .dirty = true, .cursor = true, .key = true };
-  a.capture.current = -1;
+  a.capture.whole = true;
   if (!parse(&a, argc, argv)) return usage();
   av_log_set_level(a.stats ? AV_LOG_ERROR : AV_LOG_QUIET);
   setenv("LIBVA_MESSAGING_LEVEL", "0", 0);

@@ -117,6 +117,11 @@ const MARKS = [[20, 20, [255, 0, 0]], [W - 20, 20, [0, 255, 0]], [20, H - 20, [0
       assert.ok(Math.abs(gotX - x) <= tolerance && Math.abs(gotY - y) <= tolerance, `${label}: clicked ${x},${y} but got ${gotX},${gotY}`);
       await waitFor(async () => near((await shown(page, [at]))[0], [255, 255, 255]), `${label}: the click is visible at the pointer`);
     };
+    const settled = async (page, fits, label) => {
+      await page.waitForTimeout(300);
+      await page.locator('.desktop-connection-status.is-connected').waitFor({ timeout: 20000 });
+      await waitFor(async () => { const all = await rects(page); return all.length === 2 && fits(all[0][2]); }, label);
+    };
     const cursor = page => page.locator('.desktop-viewport canvas').first().evaluate(canvas => canvas.style.cursor);
     const exercise = async (page, label, shots) => {
       assert.match(await path(page), /GPU 映像（H\.264）[\s\S]*(h264|x264)/, label);
@@ -133,7 +138,8 @@ const MARKS = [[20, 20, [255, 0, 0]], [W - 20, 20, [0, 255, 0]], [20, H - 20, [0
       await waitFor(async () => /^url\(/.test(await cursor(page)) && await cursor(page) !== cross, `${label}: cursor shape follows the remote window`);
 
       await page.evaluate(() => window.screenHandle.context().setFit(false));
-      await waitFor(async () => (await rects(page))[0][2] === W, `${label}: 1:1`);
+      // 手元の画面が元画面より小さいので、受け取る大きさが変わって繋ぎ直す
+      await settled(page, width => width === W, `${label}: 1:1`);
       await page.evaluate(() => document.querySelector('.desktop-viewport > div').scrollTo(500, 260));
       [input, picture] = await rects(page);
       assert.deepEqual(picture, input, `${label}: 1:1 overlay`);
@@ -141,7 +147,7 @@ const MARKS = [[20, 20, [255, 0, 0]], [W - 20, 20, [0, 255, 0]], [20, H - 20, [0
       await click(page, 1111, 555, `${label} 1:1`, 0);
       if (shots) await page.screenshot({ path: join(out, 'real-actual-size.png') });
       await page.evaluate(() => window.screenHandle.context().setFit(true));
-      await waitFor(async () => (await rects(page))[0][2] < W, `${label}: fit again`);
+      await settled(page, width => width < W, `${label}: fit again`);
 
       const count = events.length;
       await page.keyboard.press('b');

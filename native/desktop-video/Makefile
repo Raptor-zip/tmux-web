@@ -3,16 +3,16 @@
 #       libva-dev libx11-dev libxext-dev libxdamage-dev libxfixes-dev
 PKGS := libavcodec libavutil libswscale libva x11 xext xdamage xfixes
 PKG_CONFIG ?= pkg-config
-CFLAGS ?= -O2 -g
+CFLAGS ?= -O3 -g
 WARN := -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Wshadow -Wstrict-prototypes
 BUILD ?= build
-SRC := main.c encoder.c flow.c rate.c
-HDR := encoder.h flow.h rate.h
+SRC := main.c encoder.c flow.c rate.c shrink.c
+HDR := encoder.h flow.h rate.h shrink.h
 
 $(BUILD)/desktop-video: $(SRC) $(HDR) Makefile
 	@$(PKG_CONFIG) --exists --print-errors $(PKGS)
 	@mkdir -p $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $$($(PKG_CONFIG) --cflags $(PKGS)) $(SRC) -o $@.tmp $(LDFLAGS) $$($(PKG_CONFIG) --libs $(PKGS)) -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fopenmp $(WARN) $$($(PKG_CONFIG) --cflags $(PKGS)) $(SRC) -o $@.tmp $(LDFLAGS) $$($(PKG_CONFIG) --libs $(PKGS)) -lm
 	@mv -f $@.tmp $@
 
 # ASan / UBSan 版。

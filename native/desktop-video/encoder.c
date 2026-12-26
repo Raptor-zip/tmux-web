@@ -30,6 +30,7 @@ struct Encoder {
   AVPacket *packet;
   AVFrame *picture;                 /* 符号化する画面 */
   struct SwsContext *sws;
+  bool shrinks, loaded;             /* NVENC: BGRX のまま縮小する / 全体を一度は縮小した */
   int64_t pts;
   char codec_string[16];
   uint8_t *patched;                 /* NVENC のキーフレームを書き直す領域 */
@@ -204,12 +205,14 @@ static int software_setup(Encoder *e) {
   bool plain = e->width == e->crop_w && e->height == e->crop_h;
   /* NVENC は BGRX を直接受け取れるので、等倍なら CPU で色変換しない。 */
   if (e->kind == NVENC && plain) { e->picture->format = AV_PIX_FMT_BGR0; return 0; }
-  enum AVPixelFormat format = e->kind == NVENC ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
+  /* 縮小も BGRX のまま行えば、変わった範囲だけで済み、色変換は GPU に任せられる。 */
+  e->shrinks = e->kind == NVENC && shrink_supported(e->crop_w, e->crop_h, e->width, e->height);
+  enum AVPixelFormat format = e->shrinks ? AV_PIX_FMT_BGR0 : e->kind == NVENC ? AV_PIX_FMT_NV12 : AV_PIX_FMT_YUV420P;
   e->picture->format = format;
   e->picture->width = e->width;
   e->picture->height = e->height;
   int r = av_frame_get_buffer(e->picture, 0);
-  if (r < 0) return r;
+  if (r < 0 || e->shrinks) return r;
   struct SwsContext *s = e->sws = sws_alloc_context();
   if (!s) return AVERROR(ENOMEM);
   av_opt_set_int(s, "srcw", e->crop_w, 0);
@@ -228,7 +231,15 @@ static int software_setup(Encoder *e) {
   return sws_setColorspaceDetails(s, bt709, 1, bt709, 0, 0, 1 << 16, 1 << 16);
 }
 
-int encoder_load(Encoder *e, const uint8_t *pixels, int stride) {
+int encoder_load(Encoder *e, const uint8_t *pixels, int stride, const Box *changed) {
+  if (e->shrinks) {
+    int ready = av_frame_make_writable(e->picture);
+    if (ready < 0) return ready;
+    Box all = { 0, 0, e->crop_w, e->crop_h };
+    shrink(pixels, stride, e->crop_w, e->crop_h, e->picture->data[0], e->picture->linesize[0], e->width, changed && e->loaded ? *changed : all);
+    e->loaded = true;
+    return 0;
+  }
   AVFrame *source = wrap(e, pixels, stride);
   if (!source) return AVERROR(ENOMEM);
   int r = 0;
@@ -376,7 +387,7 @@ static bool qp_works(Encoder *e, uint8_t *pixels, int stride) {
       seed = seed * 1664525 + 1013904223;
       memset(pixels + n, 0x60 + (seed >> 26), 4);
     }
-    if (encoder_load(e, pixels, stride) < 0 || encoder_encode(e, false, i ? 44 : 22, &data, &size[i], &key) < 0) return false;
+    if (encoder_load(e, pixels, stride, NULL) < 0 || encoder_encode(e, false, i ? 44 : 22, &data, &size[i], &key) < 0) return false;
   }
   return size[1] * 3 < size[0];
 }
@@ -401,7 +412,7 @@ static int try_open(Encoder *e, const char *node) {
   const uint8_t *data;
   size_t size;
   bool key = false;
-  r = encoder_load(e, gray, stride);
+  r = encoder_load(e, gray, stride, NULL);
   if (r >= 0) r = encoder_encode(e, true, BASE_QP, &data, &size, &key);
   if (r >= 0 && (!key || !e->codec_string[0])) r = AVERROR_INVALIDDATA;
   if (r >= 0 && e->takes_qp && !qp_works(e, gray, stride)) {
@@ -411,7 +422,17 @@ static int try_open(Encoder *e, const char *node) {
   }
   if (e->picture->buf[0] && e->picture->data[0] == gray) av_frame_unref(e->picture);
   free(gray);
+  e->loaded = false; /* 試し符号化の灰色を残さない */
   return r;
+}
+
+/* H.264 の上限（NVENC と多くのハードウェア復号は 1 辺 4096、レベル 5.2 で 36864 ブロック）に収まる縮小率。
+ * 超えたまま渡すと CPU での符号化に落ち、受け手も CPU で復号することになる。 */
+static double fit_scale(int w, int h, double scale) {
+  for (;; scale = scale > 0.75 ? 0.75 : scale > 0.5 ? 0.5 : scale * 0.9) {
+    int sw = (int)lround(w * scale), sh = (int)lround(h * scale);
+    if (sw <= 4096 && sh <= 4096 && ((sw + 15) / 16) * ((sh + 15) / 16) <= 36864) return scale;
+  }
 }
 
 static int by_name(const void *a, const void *b) { return strcmp(*(char *const *)a, *(char *const *)b); }
@@ -441,8 +462,9 @@ Encoder *encoder_open(const EncoderConfig *cfg, int skip, char *error, size_t er
     e->factor = 1;
     e->crop_w = cfg->src_w & ~1;
     e->crop_h = cfg->src_h & ~1;
-    e->width = (int)lround(e->crop_w * cfg->scale) & ~1;
-    e->height = (int)lround(e->crop_h * cfg->scale) & ~1;
+    double scale = fit_scale(e->crop_w, e->crop_h, cfg->scale);
+    e->width = (int)lround(e->crop_w * scale) & ~1;
+    e->height = (int)lround(e->crop_h * scale) & ~1;
     /* 画素数・コマ数に対しては控えめに増やす（小さい画面・低い頻度ほど 1 画素あたりの情報が多い）。 */
     e->base_rate = RATE[cfg->quality] * 1e6 * pow(e->width * (double)e->height / (1920 * 1200), 0.8) * pow(16.0 / cfg->interval, 0.6);
     int r = try_open(e, i < count ? nodes[i] : NULL);
