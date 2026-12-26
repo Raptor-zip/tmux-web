@@ -142,7 +142,7 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false });
   function upgrade(req, socket, head, url) {
-    const match = /^\/ws\/devices\/([a-zA-Z0-9_-]+)\/(events|terminal|desktop)$/.exec(url.pathname);
+    const match = /^\/ws\/devices\/([a-zA-Z0-9_-]+)\/(events|terminal|desktop|desktop-video)$/.exec(url.pathname);
     if (!match) return false;
     let device;
     try { device = get(match[1]); }
@@ -173,7 +173,12 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
       });
       upstream.on('message', sendClient);
       client.on('close', close); client.on('error', close);
-      upstream.on('close', close); upstream.on('error', close);
+      upstream.on('close', (code, reason) => {
+        // 映像が使えない理由を画面側に伝え、VNC への切り替えを判断できるようにする。
+        if (match[2] === 'desktop-video' && code === 1011 && client.readyState === WebSocket.OPEN) client.close(code, reason);
+        else close();
+      });
+      upstream.on('error', close);
     });
     return true;
   }

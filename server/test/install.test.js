@@ -8,13 +8,16 @@ import { execFile } from 'node:child_process';
 // Exercise the real Bash wizard with isolated config and fake external commands.
 // Never install packages, contact a remote, or restart the user's real service.
 const userTest = (name, fn) => test(name, { skip: process.getuid?.() === 0 ? 'wizard must run as an ordinary user' : false }, fn);
-async function fixture(t, { installed = true, ...overrides } = {}) {
+async function fixture(t, { installed = true, makefile = 'PKGS := libavcodec x11\n', ...overrides } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'tmux install '));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const bin = path.join(dir, 'bin'), scripts = path.join(dir, 'scripts');
   const unitDir = path.join(dir, 'config/systemd/user');
-  await Promise.all([mkdir(bin), mkdir(scripts), mkdir(unitDir, { recursive: true })]);
+  const native = path.join(dir, 'native/desktop-video');
+  await Promise.all([mkdir(bin), mkdir(scripts), mkdir(native, { recursive: true }), mkdir(unitDir, { recursive: true })]);
   await copyFile(new URL('../../install.sh', import.meta.url), path.join(dir, 'install.sh'));
+  await copyFile(new URL('../../scripts/build-desktop-video.sh', import.meta.url), path.join(scripts, 'build-desktop-video.sh'));
+  await writeFile(path.join(native, 'Makefile'), makefile);
   const unit = path.join(unitDir, 'tmux-web.service');
   if (installed) await writeFile(unit, 'custom unit: PORT=9999, custom Node and allowed users\n');
   const command = async (name, body) => writeFile(path.join(bin, name), `#!/usr/bin/env bash\nprintf '%s\\n' '${name}'" $*" >> "$TEST_CALLS"\n${body}\n`, { mode: 0o755 });
@@ -33,8 +36,11 @@ async function fixture(t, { installed = true, ...overrides } = {}) {
   await command('systemctl', '[[ "\${TEST_NOT_ACTIVE:-0}" != 1 || "$*" != *is-active* ]]');
   await command('tailscale', 'printf \'{"BackendState":"Running"}\\n\'');
   await command('sleep', ':');
+  await command('gcc', ':');
+  await command('make', '[[ "${TEST_MAKE_FAIL:-0}" != 1 ]]');
+  await writeFile(path.join(bin, 'pkg-config'), '#!/usr/bin/env bash\n[[ " ${TEST_MISSING_PC:-} " != *" $2 "* ]]\n', { mode: 0o755 });
   await command('sudo', '"$@"');
-  await command('apt-get', ':');
+  await command('apt-get', '[[ "${TEST_APT_FAIL:-0}" != 1 ]]');
   for (const name of ['tmux', 'loginctl', 'x11vnc', 'xrandr', 'xclip']) await command(name, ':');
   for (const name of ['install-service.sh', 'install-terminal-tmux.sh', 'install-persistence.sh', 'resurrect-autosave.sh', 'import-desktop-environment.sh', 'tailscale-serve.sh']) {
     await writeFile(path.join(scripts, name), `#!/usr/bin/env bash\nprintf '%s\\n' '${name}'" $*" >> "$TEST_CALLS"\n${name === 'tailscale-serve.sh' ? '[[ "${1:-}" != url ]] || printf "https://test.example:8443/\\n"' : ':'}\n`);
@@ -43,7 +49,7 @@ async function fixture(t, { installed = true, ...overrides } = {}) {
   const callsFile = path.join(dir, 'calls');
   const bashEnv = path.join(dir, 'test-env.sh');
   await writeFile(bashEnv, 'command() { if [[ "$1" == -v && " ${TEST_MISSING:-} " == *" $2 "* ]]; then return 1; fi; builtin command "$@"; }\n');
-  const env = { ...process.env, BASH_ENV: bashEnv, HOME: dir, XDG_CONFIG_HOME: path.join(dir, 'config'), PATH: `${bin}:${process.env.PATH}`, TEST_CALLS: callsFile, TEST_HEAD: head, ...overrides };
+  const env = { ...process.env, BASH_ENV: bashEnv, HOME: dir, XDG_CONFIG_HOME: path.join(dir, 'config'), TMUX_WEB_DRM_DIR: dir, PATH: `${bin}:${process.env.PATH}`, TEST_CALLS: callsFile, TEST_HEAD: head, ...overrides };
   return {
     unit,
     calls: () => readFile(callsFile, 'utf8').catch(() => ''),
@@ -66,7 +72,7 @@ userTest('installed wizard updates with two Enters and preserves the entire serv
   assert.match(result.stdout, /https:\/\/test.example:8443/);
   const calls = await f.calls();
   assert.match(calls, /git pull --ff-only/);
-  assert.match(calls, /npm ci\nnpm run build\nimport-desktop-environment.sh --import-only\nsystemctl --user restart tmux-web.service/);
+  assert.match(calls, /npm ci\nnpm run build\nmake -B -C [^\n]*\/native\/desktop-video\nimport-desktop-environment.sh --import-only\nsystemctl --user restart tmux-web.service/);
   assert.doesNotMatch(calls, /install-service.sh|install-persistence.sh|install-terminal-tmux.sh/);
   assert.equal(await readFile(f.unit, 'utf8'), before);
 });
@@ -191,4 +197,62 @@ userTest('cancellation, EOF, help and invalid flags cause no external mutations'
     assert.equal(result.code, code, result.stderr);
     assert.equal(await f.calls(), '');
   }
+});
+
+userTest('update offers missing video packages, and declining keeps the VNC path', async t => {
+  const f = await fixture(t, { TEST_MISSING_PC: 'libavcodec xdamage' });
+  const accepted = await f.run('\n\ny\n');
+  assert.equal(accepted.code, 0, accepted.stderr);
+  assert.match(await f.calls(), /sudo apt-get install -y libavcodec-dev libxdamage-dev\n/);
+  const g = await fixture(t, { TEST_MISSING_PC: 'libavcodec xdamage' });
+  const declined = await g.run('\n\nn\n');
+  assert.equal(declined.code, 0, declined.stderr);
+  assert.match(declined.stdout, /完了しました/); assert.match(declined.stderr, /VNC 方式/);
+  assert.doesNotMatch(await g.calls(), /apt-get|make /);
+  assert.match(await g.calls(), /restart tmux-web.service/);
+});
+
+userTest('input ending before the optional video question does not stop the update', async t => {
+  for (const [input, args] of [['\n\n', []], ['', ['--no-update', '--mode', 'update', '--resume', '0,0,0,0']]]) {
+    const f = await fixture(t, { TEST_MISSING_PC: 'libavcodec' });
+    const result = await f.run(input, args);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /完了しました/);
+    const calls = await f.calls();
+    assert.doesNotMatch(calls, /apt-get/);
+    assert.match(calls, /npm ci\nnpm run build[\s\S]*restart tmux-web.service/);
+  }
+});
+
+userTest('failed video build or package installation never stops the update', async t => {
+  for (const [overrides, input] of [[{ TEST_MAKE_FAIL: '1' }, '\n\n'], [{ TEST_APT_FAIL: '1', TEST_MISSING_PC: 'x11' }, '\n\n\n']]) {
+    const f = await fixture(t, overrides);
+    const result = await f.run(input);
+    assert.equal(result.code, 0, result.stderr);
+    assert.match(result.stdout, /完了しました/); assert.match(result.stderr, /VNC 方式/);
+    assert.match(await f.calls(), /restart tmux-web.service/);
+  }
+});
+
+userTest('video build is skipped where the remote desktop is not used', async t => {
+  const f = await fixture(t, { TEST_MISSING: 'x11vnc', TEST_MISSING_PC: 'libavcodec' });
+  const result = await f.run('\n\n');
+  assert.equal(result.code, 0, result.stderr);
+  assert.doesNotMatch(await f.calls(), /make |apt-get/);
+});
+
+userTest('libraries the helper does not use are not required', async t => {
+  const unused = await fixture(t, { TEST_MISSING_PC: 'libavfilter xrandr' });
+  assert.equal((await unused.run('\n\n')).code, 0);
+  assert.match(await unused.calls(), /make -B/); assert.doesNotMatch(await unused.calls(), /apt-get/);
+  const used = await fixture(t, { TEST_MISSING_PC: 'libavfilter xrandr', makefile: 'PKGS := libavfilter\n' });
+  assert.equal((await used.run('\n\ny\n')).code, 0);
+  assert.match(await used.calls(), /apt-get install -y libavfilter-dev\n/);
+});
+
+userTest('choosing the remote desktop at setup offers the video packages too', async t => {
+  const f = await fixture(t, { installed: false, TEST_MISSING_PC: 'libswscale' });
+  const result = await f.run('y\nn\nn\nn\ny\ny\n');
+  assert.equal(result.code, 0, result.stderr);
+  assert.match(await f.calls(), /apt-get install -y libswscale-dev\n[\s\S]*install-service.sh/);
 });

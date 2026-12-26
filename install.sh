@@ -20,11 +20,16 @@ answer() {
   fi
 }
 
+# 任意の質問では optional を渡す。入力が終わっていたら中止せず「いいえ」として進む。
 confirm() {
-  local prompt="$1" default="$2"
+  local prompt="$1" default="$2" optional="${3:-}"
   while true; do
     printf '%s [%s] ' "$prompt" "$default"
-    answer
+    if [[ -n "$optional" ]]; then
+      IFS= read -r REPLY || { printf '\n'; return 1; }
+    else
+      answer
+    fi
     case "${REPLY:-${default:0:1}}" in
       y|Y|yes|YES) return 0 ;;
       n|N|no|NO) return 1 ;;
@@ -141,10 +146,28 @@ main() {
     sudo apt-get update
     sudo apt-get install -y "${packages[@]}"
   fi
+  # GPU映像のパッケージは任意。断った場合や導入に失敗した場合は従来のVNC方式を使う。
+  if [[ "$desktop" == 1 ]] || { [[ "$MODE" == update ]] && command -v x11vnc >/dev/null; }; then
+    local video_packages=()
+    mapfile -t video_packages < <(bash "$REPO_DIR/scripts/build-desktop-video.sh" --missing)
+    if [[ ${#video_packages[@]} -gt 0 ]]; then
+      if command -v apt-get >/dev/null; then
+        say "リモートデスクトップをGPU映像で低遅延にするパッケージがあります: ${video_packages[*]}"
+        if confirm '管理者権限で導入しますか？（導入しなくても従来の方式で使えます）' Y/n optional; then
+          { sudo apt-get update && sudo apt-get install -y "${video_packages[@]}"; } || say 'GPU映像のパッケージを導入できませんでした。従来のVNC方式で続行します。'
+        fi
+      else
+        say "GPU映像を使うには、次に相当するパッケージを導入して再実行してください: ${video_packages[*]}"
+      fi
+    fi
+  fi
 
   if [[ "$MODE" == update ]]; then
     STEP='依存関係の同期'; say '依存関係を準備しています…'; npm ci
     STEP='画面のビルド'; say '画面をビルドしています…'; npm run build
+    if command -v x11vnc >/dev/null; then
+      STEP='GPU映像のビルド'; bash "$REPO_DIR/scripts/build-desktop-video.sh"
+    fi
     STEP='サービスの更新'
     bash "$REPO_DIR/scripts/import-desktop-environment.sh" --import-only
     systemctl --user restart tmux-web.service

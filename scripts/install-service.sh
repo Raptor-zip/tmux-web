@@ -60,6 +60,12 @@ say "フロントエンドをビルドします (npm run build)"
 (cd "$REPO_DIR" && "$NPM_BIN" run build)
 [ -f "$REPO_DIR/web/dist/index.html" ] || die "web/dist のビルドに失敗しました"
 
+# リモートデスクトップを使う環境では、GPU 映像のヘルパーも用意する（失敗しても続行）。
+if command -v x11vnc >/dev/null; then
+  say "リモートデスクトップの GPU 映像ヘルパーをビルドします"
+  bash "$REPO_DIR/scripts/build-desktop-video.sh"
+fi
+
 # --- ユニットファイルの生成 --------------------------------------------------
 mkdir -p "$UNIT_DIR"
 

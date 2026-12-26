@@ -196,6 +196,8 @@ export interface DesktopStatus {
   height?: number;
   viewers: number;
   error?: string;
+  /** H.264 の映像配信。古いサーバーにはない */
+  video?: { available: boolean; encoder?: string; error?: string };
 }
 export function fetchDesktopStatus(signal?: AbortSignal, device = 'local') {
   return request<DesktopStatus>(devicePath(device, '/api/desktop/status'), { signal });

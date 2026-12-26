@@ -114,3 +114,23 @@ test('desktop applies per-connection scaling and avoids overload sleep without e
   ws.close(); await once(ws, 'close');
   await until(() => f.kills === 1);
 });
+
+test('video=1 runs x11vnc for input only and keeps source pixel coordinates', async t => {
+  assert.deepEqual(desktopOptions('/ws/desktop?video=1&scale=0.5'), { scale: '0.5', interval: '33', video: true });
+  assert.deepEqual(desktopOptions('/ws/desktop?video=true'), { scale: '1', interval: '33' });
+  const f = await fixture(t);
+  const ws = new WebSocket(f.url + '?video=1&scale=0.5', { headers: identityHeaders });
+  await once(ws, 'message');
+  assert.ok(f.args.includes('-nofb')); assert.ok(!f.args.includes('-scale'));
+  assert.ok(f.args.includes('-input_eagerly')); assert.ok(f.args.includes('-safer'));
+  ws.close(); await once(ws, 'close');
+  await until(() => f.kills === 1);
+});
+
+test('without video=1 the framebuffer path is unchanged', async t => {
+  const f = await fixture(t);
+  const ws = new WebSocket(f.url, { headers: identityHeaders });
+  await once(ws, 'message');
+  assert.ok(!f.args.includes('-nofb')); assert.equal(f.args[f.args.indexOf('-scale') + 1], '1');
+  ws.close(); await once(ws, 'close');
+});

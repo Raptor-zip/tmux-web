@@ -32,7 +32,7 @@ module.exports = async function checkRemoteLayout(page, scene) {
   await quality.waitFor();
   assert.deepEqual(await stage(), original, 'quality dialog overlays the desktop without shrinking it');
   assert.ok(await quality.evaluate(el => el.contains(document.activeElement)), 'focus moves into the quality dialog');
-  assert.equal(await quality.getByRole('radio').count(), 4, 'four presets');
+  assert.equal(await quality.getByRole('radio').count(), 5, 'GPU video and four VNC presets');
   const panel = await quality.boundingBox();
   assert.ok(panel.x >= 0 && panel.y + panel.height <= scene.height + 0.5, 'quality dialog stays within the viewport');
   await quality.getByRole('button', {name:'キャンセル',exact:true}).click();

@@ -508,6 +508,8 @@
 .screen-presets legend { padding:0 4px; font-size:12px; color:var(--fg-dim); }
 .screen-preset { display:flex; align-items:center; gap:8px; min-height:32px; cursor:pointer; }
 .screen-preset-current { margin-left:auto; padding:0 6px; border:1px solid var(--accent); color:var(--accent); font-size:11px; }
+.screen-path { margin:0; font-size:12px; line-height:1.6; color:var(--fg-dim); overflow-wrap:anywhere; }
+.screen-path strong { color:var(--fg); }
 .screen-preset-custom { margin:4px 0 0; font-size:12px; color:var(--fg-dim); }
 .screen-quality-detail summary { cursor:pointer; padding:6px 0; }
 .screen-quality-detail .desktop-settings-fields { padding:4px 0; }

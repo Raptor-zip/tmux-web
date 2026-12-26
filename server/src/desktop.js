@@ -13,7 +13,8 @@ export function desktopOptions(url) {
   const params = new URL(url, 'http://localhost').searchParams;
   const scale = ['1', '0.75', '0.5'].includes(params.get('scale')) ? params.get('scale') : '1';
   const interval = ['16', '33', '66', '100'].includes(params.get('interval')) ? params.get('interval') : '33';
-  return { scale, interval };
+  // 映像を /ws/desktop-video で送るときは、キーボードとマウスだけを中継する。
+  return params.get('video') === '1' ? { scale, interval, video: true } : { scale, interval };
 }
 
 export async function probeDesktop() {
@@ -29,7 +30,7 @@ export async function probeDesktop() {
   return { display, width: Number(match[1]), height: Number(match[2]), env };
 }
 
-function desktopEnvironment() {
+export function desktopEnvironment() {
   const display = process.env.TMUX_WEB_DISPLAY || process.env.DISPLAY;
   if (!display) throw new Error('X11 にログインし、DISPLAY / XAUTHORITY をサービスに引き継いでください。Wayland は未対応です。');
   return { ...process.env, DISPLAY: display };
@@ -38,7 +39,7 @@ function desktopEnvironment() {
 /** 認証済み WebSocket と、0700 のディレクトリ内の VNC ソケットを中継する。
  * VNC の TCP ポートは開かない。切断・起動失敗・終了時は子プロセスも片付ける。
  */
-export function createDesktop({ probe = probeDesktop, spawnVnc = spawn } = {}) {
+export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = null } = {}) {
   const sessions = new Set();
   let disposed = false;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, perMessageDeflate: false });
@@ -97,7 +98,8 @@ export function createDesktop({ probe = probeDesktop, spawnVnc = spawn } = {}) {
         // client-paced framebuffer requests provide end-to-end flow control.
         '-speeds', '0,100000,1',
         '-wait', options.interval, '-defer', '5', '-setdefer', '0',
-        '-scale', options.scale,
+        // -nofb は画面を読まずに入力だけを受ける。座標は元の画面の画素のまま扱う。
+        ...(options.video ? ['-nofb'] : ['-scale', options.scale]),
       ], { env: config.env, stdio: ['ignore', 'ignore', 'pipe'] });
       child.stderr.resume();
       child.once('error', () => fail('x11vnc を起動できませんでした'));
@@ -131,8 +133,11 @@ export function createDesktop({ probe = probeDesktop, spawnVnc = spawn } = {}) {
 
   return {
     async status() {
-      try { const { width, height } = await probe(); return { available: true, width, height, viewers: sessions.size }; }
-      catch (err) { return { available: false, error: err.message, viewers: sessions.size }; }
+      // GPU 映像の確認は画面の確認と並行して行い、応答を遅らせない。
+      const videoStatus = video?.status();
+      const extra = async () => videoStatus ? { video: await videoStatus } : {};
+      try { const { width, height } = await probe(); return { available: true, width, height, viewers: sessions.size, ...await extra() }; }
+      catch (err) { return { available: false, error: err.message, viewers: sessions.size, ...await extra() }; }
     },
     upgrade(req, socket, head) {
       if (disposed) return socket.destroy();

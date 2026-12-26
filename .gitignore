@@ -1,6 +1,8 @@
 node_modules/
 web/dist/
+native/desktop-video/build/
 *.log
 .DS_Store
 .env
 .env.local
+__pycache__/

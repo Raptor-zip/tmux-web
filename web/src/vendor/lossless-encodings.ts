@@ -21,3 +21,11 @@ export function desktopEncodings(depth: number, compression: number, quality: nu
   encodings.push(-32 + quality);
   return encodings;
 }
+
+/** 映像方式で操作だけを送る接続。画面とカーソルの形は映像側から届くので、VNC には求めない。
+ * x11vnc は最初に真っ黒な画面を 1 枚送ってくる。Raw だけだと 1920x1200 で 9 MB になって
+ * 映像と回線を取り合うので、塗りつぶしを数バイトで送れる Tight などを先に並べる。
+ */
+export function inputEncodings(): number[] {
+  return [7, 16, 5, 2, 0, -256 + 1, -223, -224, -258, -261, -308, -309, -312, -307, 0xc0a1e5ce, -316];
+}

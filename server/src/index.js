@@ -17,6 +17,7 @@ import {
 } from './tmux.js';
 import { installScreen } from './screen.js';
 import { createDesktop, readDesktopClipboard, writeDesktopClipboard } from './desktop.js';
+import { createDesktopVideo } from './desktop-video.js';
 import { assertLoopbackHost, createTailscaleAuth } from './auth.js';
 import { createDevices } from './devices.js';
 import { installDevice } from './device.js';
@@ -123,7 +124,9 @@ installSftp(app);
 
 installDevice(app);
 const screenCapture = installScreen(app);
-const desktop = createDesktop();
+const desktopVideo = createDesktopVideo();
+const desktop = createDesktop({ video: desktopVideo });
+void desktopVideo.status(); // 最初に画面を開くときに待たせないよう、先に確認しておく。
 const workspaceSync = createWorkspaceSync();
 app.get('/api/desktop/ping', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true }));
 app.get('/api/desktop/status', async (_req, res) => res.json(await desktop.status()));
@@ -223,6 +226,8 @@ server.on('upgrade', (req, socket, head) => {
     workspaceSync.upgrade(req, socket, head);
   } else if (url.pathname === '/ws/desktop') {
     desktop.upgrade(req, socket, head);
+  } else if (url.pathname === '/ws/desktop-video') {
+    desktopVideo.upgrade(req, socket, head);
   } else if (url.pathname === '/ws/events') {
     eventsWss.handleUpgrade(req, socket, head, (ws) => eventsWss.emit('connection', ws, req));
   } else if (url.pathname === '/ws/terminal') {
@@ -258,6 +263,7 @@ const shutdown = async () => {
   devices.dispose();
   screenCapture.dispose();
   desktop.dispose();
+  desktopVideo.dispose();
   workspaceSync.dispose();
   for (const wss of [eventsWss, terminalWss]) {
     await new Promise(resolve => {

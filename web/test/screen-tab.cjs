@@ -111,8 +111,10 @@ module.exports = async function checkScreenTab(page, { screenTransports, termina
   await page.getByRole('menuitem', { name: '画質…', exact: true }).click();
   const quality = page.getByRole('dialog', { name: '画質', exact: true });
   await quality.waitFor();
-  assert.equal(await quality.getByRole('radio', { name: /バランス/ }).isChecked(), true);
-  assert.match(await quality.locator('.screen-preset', { hasText: 'バランス' }).textContent(), /使用中/);
+  assert.equal(await quality.getByRole('radio', { name: /GPU 映像/ }).isChecked(), true);
+  assert.match(await quality.locator('.screen-preset', { hasText: 'GPU 映像' }).textContent(), /使用中/);
+  // このテストの接続先は映像に対応していないので、理由を示して VNC で繋ぐ
+  assert.match(await quality.locator('.screen-path').textContent(), /VNC.*映像に対応していません/);
   await quality.getByRole('radio', { name: /低遅延/ }).check();
   await quality.getByRole('button', { name: 'キャンセル', exact: true }).click();
   assert.equal(await quality.count(), 0);
