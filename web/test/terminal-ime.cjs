@@ -17,6 +17,18 @@ module.exports = async (page, { terminalInputs }) => {
     await cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
     await cdp.send('Input.insertText', { text });
   };
+  // 変換中に記号を打つと、前の文の確定と記号の変換開始が 1 つのキーで続けて起きる。
+  // 間に setTimeout が挟まらない順序を確実に作るため、同じ処理の中でイベントを出す
+  const convertThen = (text, symbol) => terminal.evaluate(async (el, { text, symbol }) => {
+    const wait = () => new Promise(done => setTimeout(done, 40));
+    const key = (keyCode, name) => el.dispatchEvent(new KeyboardEvent('keydown', { key: name, keyCode, bubbles: true, cancelable: true }));
+    const fire = (type, data) => el.dispatchEvent(new CompositionEvent(type, { data, bubbles: true }));
+    const update = data => { fire('compositionupdate', data); el.value = data; el.dispatchEvent(new InputEvent('input', { data, inputType: 'insertCompositionText', isComposing: true, bubbles: true, composed: true })); };
+    key(229, 'Process'); fire('compositionstart', ''); update(text); await wait();
+    key(229, 'Process'); fire('compositionend', text); fire('compositionstart', ''); update(symbol); await wait();
+    key(229, 'Process');
+    fire('compositionend', symbol); await wait();
+  }, { text, symbol });
   const check = async (label, action, expected) => {
     const from = terminalInputs.length;
     await action();
@@ -30,6 +42,8 @@ module.exports = async (page, { terminalInputs }) => {
     ['同じ記号を 2 回打つ', async () => { await direct('。'); await direct('。'); }, '。。'],
     ['変換の確定', () => compose('出てしまったね'), '出てしまったね'],
     ['確定の直後の句点', async () => { await compose('直して'); await direct('。'); }, '直して。'],
+    ['変換中に打った句点', () => convertThen('直して', '。'), '直して。'],
+    ['変換中に打った句点のあとも普通に打てる', async () => { await convertThen('ああ', '、'); await page.keyboard.type('a'); await direct('。'); }, 'ああ、a。'],
     ['IME を使わない英字と記号', () => page.keyboard.type('aB.?'), 'aB.?'],
     ['記号のあとの Enter', async () => { await direct('。'); await page.keyboard.press('Enter'); }, '。\r'],
   ]) { try { await check(...args); } catch (error) { failures.push(`${args[0]}: ${JSON.stringify(error.actual ?? error.message)}`); } }

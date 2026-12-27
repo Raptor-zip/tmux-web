@@ -203,6 +203,8 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     }
   };
 
+  /** IME で変換中か。途中経過の textarea は IME のものなので触らない */
+  const composingRef = useRef(false);
   /** tmux への入力はここだけを通す。空文字は送らない（IME 確定後の空振りを弾く） */
   const sendInputRef = useRef((data: string) => {
     const s = wsRef.current;
@@ -532,8 +534,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       if (term.textarea) term.textarea.value = '';
     };
 
-    /** 変換中か。途中経過の textarea は IME のものなので触らない */
-    let composing = false;
+    composingRef.current = false;
     /** 直前の keydown が IME のものだったか（IME が有効なキーは keyCode 229 で届く） */
     let imeKey = false;
     /** compositionend で送った確定文字。同じものが input で戻ってきたら捨てる */
@@ -550,7 +551,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       // xterm はこの keydown の時点の textarea を覚えておき、あとで増減を見て
       // 差分（減っていれば DEL）を送る。変換中でなければ空が正しい状態なので、
       // 書き戻しの取りこぼしが残っていてもここで必ず空に揃える。
-      if (imeKey && !composing) clearHelper();
+      if (imeKey && !composingRef.current) clearHelper();
     };
     /**
      * IME が確定した 1 文字の keypress。このあとの input で送るので xterm には見せない。
@@ -560,12 +561,12 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       if (imeKey && (e as KeyboardEvent).charCode >= 0x20) e.stopPropagation();
     };
     const onCompositionStart = () => {
-      composing = true;
+      composingRef.current = true;
       sent = null;
       clearHelper();
     };
     const onCompositionEnd = (e: Event) => {
-      composing = false;
+      composingRef.current = false;
       const data = (e as CompositionEvent).data;
       if (data == null) {
         // data を出さない環境。この確定は xterm の経路に任せる
@@ -584,7 +585,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      * xterm には渡さない。compositionend で送った直後なら二度目なので捨てる。
      */
     const onInput = (e: Event) => {
-      if (composing) return; // 変換の途中経過。IME の下敷きを壊さない
+      if (composingRef.current) return; // 変換の途中経過。IME の下敷きを壊さない
       const data = (e as InputEvent).data;
       if (data == null) return; // 削除など、文字を伴わない変更は xterm に任せる
       if (!imeKey && !sent) return; // IME 由来でなければ今までどおり
@@ -701,7 +702,13 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
 
     // 入出力の橋渡しは張り直しても増えないよう、接続の外で一度だけ繋ぐ
     disposables.push(
-      term.onData((data) => sendInputRef.current(data)),
+      term.onData((data) => {
+        // 変換中に xterm が送ってくる補助 textarea の中身は、確定時に compositionend で送る。
+        // 変換中に「。」を打つと前の文の確定と次の変換開始が続けて起き、xterm の遅れた
+        // 確定処理（_finalizeComposition の setTimeout）が変換中の「。」まで送ってしまう。
+        if (composingRef.current && data && term.textarea?.value.includes(data)) return;
+        sendInputRef.current(data);
+      }),
       term.onResize(({ cols: c, rows: r }) => {
         const s = wsRef.current;
         if (s?.readyState === WebSocket.OPEN) {
