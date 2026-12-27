@@ -499,7 +499,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     /**
      * 日本語入力（IME）の確定文字は、xterm ではなくここで送る。
      *
-     * xterm には確定文字を送る経路が 3 つあり、どれが動くかはイベントが届く順で
+     * xterm には確定文字を送る経路が 4 つあり、どれが動くかはイベントが届く順で
      * 変わる。IME が絡むと同じ文字が 2 回、3 回と送られる。
      *
      * 1. CompositionHelper._finalizeComposition
@@ -515,8 +515,11 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
      * 3. Terminal._inputEvent
      *    input イベントの `data` をそのまま送る。keyup が input より先に来たときだけ
      *    通る（`_keyDownSeen` の判定）ので、出たり出なかったりする。
+     * 4. Terminal._keyPress
+     *    Linux の Chrome は、変換を挟まず確定した 1 文字を keypress でも届ける。
+     *    xterm はそれを送るが既定の動作は止めないので、同じ文字の input も続く。
      *
-     * 2 と 3 は同じ文字を二重に送りうるし、こちらが compositionend で送ればさらに
+     * 2〜4 は同じ文字を二重に送りうるし、こちらが compositionend で送ればさらに
      * 増える。「？」や「、」が 2 つ 3 つ並ぶのはこれ。そこで IME が絡む入力はすべて
      * こちらで引き受け、xterm には渡さない。確定文字は compositionend の `data`
      * （IME が確定した文字そのもの）から送り、そのあと textarea に書き戻された同じ
@@ -548,6 +551,13 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       // 差分（減っていれば DEL）を送る。変換中でなければ空が正しい状態なので、
       // 書き戻しの取りこぼしが残っていてもここで必ず空に揃える。
       if (imeKey && !composing) clearHelper();
+    };
+    /**
+     * IME が確定した 1 文字の keypress。このあとの input で送るので xterm には見せない。
+     * 既定の動作を止めると input が来なくなるため、伝播だけを止める。
+     */
+    const onKeyPress = (e: Event) => {
+      if (imeKey && (e as KeyboardEvent).charCode >= 0x20) e.stopPropagation();
     };
     const onCompositionStart = () => {
       composing = true;
@@ -593,6 +603,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
     // xterm 自身のリスナーは textarea（イベントの target）に付いている。
     // 先に動かす必要があるので、祖先である host の capture 段階で受ける。
     host.addEventListener('keydown', onKeyDown, true);
+    host.addEventListener('keypress', onKeyPress, true);
     host.addEventListener('compositionstart', onCompositionStart, true);
     host.addEventListener('compositionend', onCompositionEnd, true);
     host.addEventListener('input', onInput, true);
@@ -647,6 +658,7 @@ export const TerminalView = forwardRef<TerminalHandle, Props>(function TerminalV
       host.removeEventListener('touchend', touchEnd, true);
       host.removeEventListener('touchcancel', touchEnd, true);
       host.removeEventListener('keydown', onKeyDown, true);
+      host.removeEventListener('keypress', onKeyPress, true);
       host.removeEventListener('compositionstart', onCompositionStart, true);
       host.removeEventListener('compositionend', onCompositionEnd, true);
       host.removeEventListener('input', onInput, true);

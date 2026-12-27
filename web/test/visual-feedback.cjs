@@ -208,6 +208,7 @@ const output=(label)=>'\x1b[2J\x1b[H\x1b[?25l\x1b[1;36m'+label+'\x1b[0m\r\n\x1b[
   if(process.env.SCREEN_TAB_CHECK && scene.name==='terminal-target') await require('./screen-tab.cjs')(page,{screenTransports,terminalTransports,workspace:()=>workspaceState,out});
   if(process.env.TERMINAL_WEBGL_CHECK) await require('./terminal-webgl.cjs')(page,{terminalTransports,terminalInputs});
   if(process.env.TERMINAL_SELECTION_CHECK && scene.name==='terminal-selection') await require('./terminal-selection.cjs')(page,{terminalTransports,terminalInputs,phase,out});
+  if(process.env.TERMINAL_IME_CHECK && scene.name==='terminal-target') await require('./terminal-ime.cjs')(page,{terminalInputs});
   if(process.env.TERMINAL_DIRECT_CHECK && scene.name==='terminal-target') await require('./terminal-direct.cjs')(page,{terminalTransports});
   if(process.env.TAB_MENU_CHECK && (scene.name==='terminal-target' || scene.name==='terminal-selection')) await require('./tab-menu.cjs')(page,{scene,out,touch:!!scene.touch});
   if(process.env.ALT_NAV_CHECK && scene.name==='laptop-four'){await require('./alt-nav.cjs')(page,{terminalInputs});assert.deepEqual(errors,[],'alt navigation runtime errors');}
