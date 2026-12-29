@@ -66,3 +66,26 @@ test('Claude running a tool with an idle title is busy until the turn ends', asy
   // 過去のログに文字列が残っていても、入力欄より上なら数えない
   assert.equal(hasRunningWorkflow(`esc to interrupt\n${done}`), false);
 });
+
+test('screens of several panes are captured together, even if one has closed', {
+  skip: spawnSync('tmux', ['-V']).status !== 0,
+}, async t => {
+  const { captureScreens, capturePane, tmux } = await import('../src/tmux.js');
+  const saved = { name: process.env.TMUX_WEB_SOCKET_NAME, path: process.env.TMUX_WEB_SOCKET_PATH };
+  const socket = `tmux-web-capture-${process.pid}`;
+  process.env.TMUX_WEB_SOCKET_NAME = socket; delete process.env.TMUX_WEB_SOCKET_PATH;
+  t.after(() => {
+    spawnSync('tmux', ['-L', socket, 'kill-server']);
+    if (saved.name === undefined) delete process.env.TMUX_WEB_SOCKET_NAME; else process.env.TMUX_WEB_SOCKET_NAME = saved.name;
+    if (saved.path !== undefined) process.env.TMUX_WEB_SOCKET_PATH = saved.path;
+  });
+  const first = (await tmux(['-f', '/dev/null', 'new-session', '-d', '-P', '-F', '#{pane_id}', 'echo one; exec sleep 60'])).trim();
+  const second = (await tmux(['split-window', '-d', '-P', '-F', '#{pane_id}', '-t', first, 'echo two; exec sleep 60'])).trim();
+  const shown = async (id, text) => { for (let i = 0; i < 100 && !(await capturePane(id)).includes(text); i++) await new Promise(resolve => setTimeout(resolve, 20)); };
+  await shown(first, 'one'); await shown(second, 'two');
+  const both = await captureScreens([first, second]);
+  assert.match(both.get(first), /^one\n/); assert.match(both.get(second), /^two\n/);
+  const closed = await captureScreens([first, '%999999', second]);
+  assert.match(closed.get(first), /^one\n/); assert.equal(closed.get('%999999'), ''); assert.match(closed.get(second), /^two\n/);
+  assert.equal((await captureScreens([])).size, 0);
+});

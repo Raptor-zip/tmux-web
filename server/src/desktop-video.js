@@ -82,6 +82,7 @@ export function createDesktopVideo({
   retryMs = 60000,
   startupTimeoutMs = 10000,
   killAfterMs = 1500,
+  onViewers = () => {},
 } = {}) {
   const sessions = new Set();
   let disposed = false;
@@ -137,7 +138,7 @@ export function createDesktopVideo({
     const cleanup = () => {
       if (closed) return;
       closed = true;
-      sessions.delete(cleanup);
+      sessions.delete(cleanup); onViewers(sessions.size);
       clearTimeout(timer);
       if (child) {
         const proc = child;
@@ -158,7 +159,7 @@ export function createDesktopVideo({
       if (ws.readyState === ws.OPEN) ws.close(1011, closeReason(reason));
       cleanup();
     };
-    sessions.add(cleanup);
+    sessions.add(cleanup); onViewers(sessions.size);
     ws.once('close', cleanup);
     ws.once('error', cleanup);
     try {

@@ -39,8 +39,10 @@ export function desktopEnvironment() {
 /** 認証済み WebSocket と、0700 のディレクトリ内の VNC ソケットを中継する。
  * VNC の TCP ポートは開かない。切断・起動失敗・終了時は子プロセスも片付ける。
  */
-export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = null } = {}) {
+export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = null, viewers, onViewers = () => {} } = {}) {
   const sessions = new Set();
+  // 中継を別のプロセスで行うときは、接続数もそちらに聞く。
+  const countViewers = viewers ?? (() => sessions.size);
   let disposed = false;
   const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024, perMessageDeflate: false });
 
@@ -49,7 +51,7 @@ export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = 
     const cleanup = () => {
       if (closed) return;
       closed = true;
-      sessions.delete(cleanup);
+      sessions.delete(cleanup); onViewers(sessions.size);
       clearTimeout(timer); clearTimeout(retry);
       tcp?.destroy();
       if (child) {
@@ -64,7 +66,7 @@ export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = 
       if (ws.readyState === ws.OPEN) ws.close(1000);
     };
     const fail = (reason) => { if (ws.readyState === ws.OPEN) ws.close(1011, Buffer.from(String(reason)).subarray(0, 120).toString('utf8')); cleanup(); };
-    sessions.add(cleanup);
+    sessions.add(cleanup); onViewers(sessions.size);
     ws.once('close', cleanup);
     ws.once('error', cleanup);
     // Register immediately so a client cannot send unbounded input while starting.
@@ -136,8 +138,8 @@ export function createDesktop({ probe = probeDesktop, spawnVnc = spawn, video = 
       // GPU 映像の確認は画面の確認と並行して行い、応答を遅らせない。
       const videoStatus = video?.status();
       const extra = async () => videoStatus ? { video: await videoStatus } : {};
-      try { const { width, height } = await probe(); return { available: true, width, height, viewers: sessions.size, ...await extra() }; }
-      catch (err) { return { available: false, error: err.message, viewers: sessions.size, ...await extra() }; }
+      try { const { width, height } = await probe(); return { available: true, width, height, viewers: countViewers(), ...await extra() }; }
+      catch (err) { return { available: false, error: err.message, viewers: countViewers(), ...await extra() }; }
     },
     upgrade(req, socket, head) {
       if (disposed) return socket.destroy();

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { deviceIdentity } from './device.js';
 
 import { inspectPanes } from './inspect.js';
@@ -249,16 +250,14 @@ export async function snapshot({ includeMirrors = true } = {}) {
   const visibleSessions = new Set(sessions.filter(s => !isMirrorSession(s.name)).map(s => s.id));
   const inspected = await inspectPanes(includeMirrors ? rawPanes : rawPanes.filter(p => visibleSessions.has(p.sessionId)));
   // 同じペインが複数セッションから見えていても capture は一度だけ。
-  const workflows = new Map();
-  for (const pane of inspected) {
-    if (!pane.busy && !pane.dead && !pane.inMode && pane.proc?.agent === 'Claude' && !workflows.has(pane.id)) {
-      workflows.set(pane.id, capturePane(pane.id, { lines: 0, escapes: false }).then(hasRunningWorkflow));
-    }
-  }
-  const panes = await Promise.all(inspected.map(async pane => ({
+  const waiting = new Set(inspected
+    .filter(pane => !pane.busy && !pane.dead && !pane.inMode && pane.proc?.agent === 'Claude')
+    .map(pane => pane.id));
+  const screens = await captureScreens([...waiting]);
+  const panes = inspected.map(pane => ({
     ...pane,
-    busy: pane.busy || (workflows.has(pane.id) && await workflows.get(pane.id)),
-  })));
+    busy: pane.busy || hasRunningWorkflow(screens.get(pane.id) ?? ''),
+  }));
   // tmux サーバが入れ替わると id ($1 や @3) は全部振り直される。画面側は
   // この pid の変化で「再起動された」と判断し、保存した配置を名前で繋ぎ直す。
   return { sessions, windows, panes, serverPid: sessions[0]?.serverPid ?? null, ts: Date.now() };
@@ -269,6 +268,20 @@ export async function capturePane(target, { lines = 2000, escapes = true } = {})
   if (escapes) args.push('-e');
   const out = await tmux(args, { allowFailure: true });
   return out ?? '';
+}
+
+/** 複数のペインの表示中の画面を、tmux の起動 1 回で取る。
+ * プロセスの起動はサーバー全体を止めるため、ペインの数だけ起動しない。
+ */
+export async function captureScreens(ids) {
+  if (!ids.length) return new Map();
+  const mark = `tmux-web-${randomUUID()}`;
+  const args = ids.flatMap(id => ['capture-pane', '-p', '-t', id, '-J', '-S', '0', ';', 'display-message', '-p', mark, ';']);
+  const out = await tmux(args.slice(0, -1), { allowFailure: true });
+  const screens = out?.split(`${mark}\n`);
+  if (screens?.length === ids.length + 1) return new Map(ids.map((id, i) => [id, screens[i]]));
+  // 途中でペインが閉じると、以降のコマンドも実行されない。その回だけ 1 つずつ取る
+  return new Map(await Promise.all(ids.map(async id => [id, await capturePane(id, { lines: 0, escapes: false })])));
 }
 
 export async function serverInfo() {

@@ -18,6 +18,7 @@ import {
 import { installScreen } from './screen.js';
 import { createDesktop, readDesktopClipboard, writeDesktopClipboard } from './desktop.js';
 import { createDesktopVideo } from './desktop-video.js';
+import { createDesktopProcess } from './desktop-process.js';
 import { assertLoopbackHost, createTailscaleAuth } from './auth.js';
 import { createDevices } from './devices.js';
 import { installDevice } from './device.js';
@@ -65,7 +66,9 @@ app.use('/files', auth.middleware);
 // REST API
 // ---------------------------------------------------------------------------
 
-const devices = createDevices();
+// 操作と映像の中継は専用のプロセスで行い、本体の処理に待たされないようにする。
+const desktopProcess = createDesktopProcess();
+const devices = createDevices({ desktopProcess });
 devices.install(app);
 
 // 画面のビルド ID。開いたままの古い画面が、更新後に再読み込みを促せるようにする
@@ -125,7 +128,7 @@ installSftp(app);
 installDevice(app);
 const screenCapture = installScreen(app);
 const desktopVideo = createDesktopVideo();
-const desktop = createDesktop({ video: desktopVideo });
+const desktop = createDesktop({ video: desktopVideo, viewers: () => desktopProcess.viewers('desktop') });
 void desktopVideo.status(); // 最初に画面を開くときに待たせないよう、先に確認しておく。
 const workspaceSync = createWorkspaceSync();
 app.get('/api/desktop/ping', (_req, res) => res.set('Cache-Control', 'no-store').json({ ok: true }));
@@ -214,6 +217,8 @@ terminalWss.on('connection', (ws, req) => {
 });
 
 server.on('upgrade', (req, socket, head) => {
+  // ここから先は HTTP サーバーがエラーを受けない。応答の途中で切断されても本体を落とさない。
+  socket.on('error', () => socket.destroy());
   const url = new URL(req.url, 'http://localhost');
   const authenticated = auth.authorize(req);
   if (authenticated.status !== 200) {
@@ -225,9 +230,9 @@ server.on('upgrade', (req, socket, head) => {
   if (url.pathname === '/ws/workspace') {
     workspaceSync.upgrade(req, socket, head);
   } else if (url.pathname === '/ws/desktop') {
-    desktop.upgrade(req, socket, head);
+    desktopProcess.upgrade('desktop', req, socket, head);
   } else if (url.pathname === '/ws/desktop-video') {
-    desktopVideo.upgrade(req, socket, head);
+    desktopProcess.upgrade('desktop-video', req, socket, head);
   } else if (url.pathname === '/ws/events') {
     eventsWss.handleUpgrade(req, socket, head, (ws) => eventsWss.emit('connection', ws, req));
   } else if (url.pathname === '/ws/terminal') {
@@ -262,6 +267,7 @@ const shutdown = async () => {
   approvals.dispose();
   devices.dispose();
   screenCapture.dispose();
+  desktopProcess.dispose();
   desktop.dispose();
   desktopVideo.dispose();
   workspaceSync.dispose();

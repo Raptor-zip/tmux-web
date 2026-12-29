@@ -5,8 +5,7 @@ import { deviceIdentity } from './device.js';
 import http from 'node:http';
 import https from 'node:https';
 import { randomUUID } from 'node:crypto';
-import { WebSocket, WebSocketServer } from 'ws';
-import { createWebSocketForwarder } from './ws-flow.js';
+import { createDeviceRelay } from './device-relay.js';
 import { secureTransport } from './approvals.js';
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -22,7 +21,7 @@ export function validateDevice(input) {
 }
 
 /** デバイスの名前とURLのみ保存する。認証は接続先のTailscale Serveが行う。 */
-export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path.join(os.homedir(), '.config/tmux-web/devices.json') } = {}) {
+export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path.join(os.homedir(), '.config/tmux-web/devices.json'), desktopProcess = null } = {}) {
   let devices = [];
   let migrateCredentials = false;
   if (fs.existsSync(file)) {
@@ -35,7 +34,6 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
     });
     if (new Set(devices.map(d => d.id)).size !== devices.length) throw new Error('Duplicate device id');
   }
-  const sockets = new Map();
   const save = next => {
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const temp = `${file}.${randomUUID()}.tmp`;
@@ -94,7 +92,7 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
         const next = { id: previous.id, ...validateDevice(req.body) };
         if (devices.some(d => d.id !== previous.id && d.url === next.url)) throw fail(409, 'この接続先は登録済みです');
         save(devices.map(d => d.id === next.id ? next : d));
-        for (const ws of sockets.get(next.id) || []) ws.terminate();
+        drop(next.id);
         res.json({ ok: true });
       } catch (err) { error(res, err); }
     });
@@ -102,7 +100,7 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
       try {
         get(req.params.id);
         save(devices.filter(d => d.id !== req.params.id));
-        for (const ws of sockets.get(req.params.id) || []) ws.terminate();
+        drop(req.params.id);
         res.json({ ok: true });
       } catch (err) { error(res, err); }
     });
@@ -140,47 +138,22 @@ export function createDevices({ file = process.env.TMUX_WEB_DEVICES_FILE || path
     });
   }
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false });
+  const relay = createDeviceRelay();
+  const drop = id => { relay.drop(id); desktopProcess?.drop(id); };
   function upgrade(req, socket, head, url) {
     const match = /^\/ws\/devices\/([a-zA-Z0-9_-]+)\/(events|terminal|desktop|desktop-video)$/.exec(url.pathname);
     if (!match) return false;
     let device;
     try { device = get(match[1]); }
     catch { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return true; }
-    const remote = target(device, `/ws/${match[2]}${url.search}`);
+    const kind = match[2];
+    const remote = target(device, `/ws/${kind}${url.search}`);
     remote.protocol = remote.protocol === 'https:' ? 'wss:' : 'ws:';
-    wss.handleUpgrade(req, socket, head, client => {
-      const upstream = new WebSocket(remote, { handshakeTimeout: 8000, maxPayload: 8 * 1024 * 1024, perMessageDeflate: false });
-      const set = sockets.get(device.id) || new Set();
-      sockets.set(device.id, set); set.add(client); set.add(upstream);
-      const pending = [];
-      let pendingBytes = 0;
-      const close = () => { set.delete(client); set.delete(upstream); client.terminate(); upstream.terminate(); };
-      const sendUpstream = createWebSocketForwarder(client, upstream, close);
-      const sendClient = createWebSocketForwarder(upstream, client, close);
-      client.on('message', (data, binary) => {
-        if (upstream.readyState === WebSocket.OPEN) sendUpstream(data, binary);
-        else if (upstream.readyState === WebSocket.CONNECTING) {
-          pendingBytes += data.length;
-          if (pendingBytes > 1024 * 1024) { client.close(1009); upstream.terminate(); }
-          else pending.push([data, binary]);
-        }
-      });
-      upstream.on('open', () => {
-        if (client.readyState !== WebSocket.OPEN) { upstream.close(); return; }
-        for (const [data, binary] of pending) sendUpstream(data, binary);
-        pending.length = 0;
-      });
-      upstream.on('message', sendClient);
-      client.on('close', close); client.on('error', close);
-      upstream.on('close', (code, reason) => {
-        // 映像が使えない理由を画面側に伝え、VNC への切り替えを判断できるようにする。
-        if (match[2] === 'desktop-video' && code === 1011 && client.readyState === WebSocket.OPEN) client.close(code, reason);
-        else close();
-      });
-      upstream.on('error', close);
-    });
+    // 映像が使えない理由は画面側に伝え、VNC への切り替えを判断できるようにする。
+    const to = { device: device.id, remote: remote.href, passReason: kind === 'desktop-video' };
+    if (desktopProcess && kind.startsWith('desktop')) desktopProcess.upgrade(kind, req, socket, head, to);
+    else relay.connect(req, socket, head, to);
     return true;
   }
-  return { install, upgrade, dispose() { for (const set of sockets.values()) for (const ws of set) ws.terminate(); wss.close(); } };
+  return { install, upgrade, dispose() { relay.dispose(); } };
 }
