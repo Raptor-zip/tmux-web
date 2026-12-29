@@ -311,11 +311,11 @@ export function TabStrip({
             {...plusPress.bind(null)}
             onContextMenu={e => e.preventDefault()}
             onClick={() => onNewTab()}><Icon name="plus" /></button>
-          <button className="strip-btn new-more" title="新規メニュー (Alt+Shift+T)" aria-label="新規メニュー" aria-haspopup="menu"
-            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onNewMenu(r.left, r.bottom); }}><Icon name="chevron-down" /></button>
+          <button className="strip-btn new-more strip-new-menu" title="新規メニュー (Alt+Shift+T)" aria-label="新規メニュー" aria-haspopup="menu"
+            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onNewMenu(r.left, r.bottom); }}><span>新規</span><Icon name="chevron-down" /></button>
         </div>
-        <button className="strip-btn" title="タブの操作" aria-label="タブの操作" aria-haspopup="menu"
-          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onContextMenu(leaf.activeId, r.right, r.bottom); }}><Icon name="more" /></button>
+        <button className="strip-btn strip-tab-menu" title="タブの操作" aria-label="タブの操作" aria-haspopup="menu"
+          onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onContextMenu(leaf.activeId, r.right, r.bottom); }}><span>タブ操作</span><Icon name="more" /></button>
       </div>
     </div>
   );

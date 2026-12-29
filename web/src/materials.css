@@ -157,7 +157,16 @@
 .desktop-tab > span:not([data-glass-highlight]) { position: relative; z-index: 2; }
 .desktop-tabs [data-glass-highlight] { position: absolute; inset: 0; pointer-events: none; border-radius: 999px; background: #334167; box-shadow: inset 0 0 0 1px #e4eeff80, inset 0 1px 3px #f7faff70; }
 .desktop-tabs[data-glass-moving] [data-glass-highlight] { opacity: 0; }
-.desktop-bar .desktop-tab.on { background: transparent; color: white; font-weight: 650; }
+.desktop-bar .desktop-tab.on { background: #40336c; color: white; font-weight: 700; }
+.desktop-bar .desktop-tab.on::after {
+  content: ""; position: absolute; z-index: 2; inset: auto 12px 3px; height: 3px;
+  border-radius: 2px; background: #e5dcff; pointer-events: none;
+}
+.desktop-bar .desktop-tab-menu {
+  width: 36px; min-width: 36px; margin-inline-start: 3px;
+  border: 1px solid #83759f; background: #39304e; color: #fff;
+}
+.desktop-bar .desktop-tab-menu svg { width: 16px; height: 16px; }
 .desktop-bar .desktop-number { font: 11px var(--mono); border: 1px solid #777188; padding: 1px 4px; border-radius: 4px; color: #e2dcef; }
 .desktop-bar .bar-kbd { background: transparent; color: #eae6f5; border-color: #666077; border-radius: 4px; }
 .desktop-bar .bar-palette { background: #39364b; }
@@ -215,9 +224,26 @@
 .tabstrip, .tabstrip.focused { min-height: 44px; background: var(--strip-surface); padding: 4px; }
 .tablist { gap: 4px; }
 .tab { border: 0; border-radius: 9px; }
-.tab.active { background: var(--bg-selected); color: var(--accent); box-shadow: none; }
-.tab.active .tab-name { color: var(--accent); font-weight: 650; }
+.tab.active {
+  background: color-mix(in srgb, var(--accent) 24%, var(--bg-1));
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--accent), inset 0 -3px var(--accent);
+}
+.tab.active .tab-name { color: var(--fg); font-weight: 700; }
+.tab.active .tab-mark, .tab.active .tab-close { color: var(--fg); }
+.tab:focus-visible { outline: 2px solid var(--fg); outline-offset: -4px; }
+.tab-close:focus-visible { opacity: 1; }
 .strip-btn { border-radius: 9px; }
+.strip-tools { gap: 4px; }
+.strip-tools .split-new { border-radius: 9px; background: var(--bg-selected); }
+.strip-tools :is(.strip-new-menu, .strip-tab-menu) {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  width: auto; min-width: 34px; padding-inline: 8px; color: var(--fg);
+  font-size: 12px; white-space: nowrap;
+}
+@container panel (max-width: 420px) {
+  .strip-tools :is(.strip-new-menu, .strip-tab-menu) > span { display: none; }
+}
 .input-bar { border: 1px solid var(--frame-edge); margin-top: 4px; border-radius: var(--panel-radius); background: var(--strip-surface); }
 .input-bar .input-row { padding-inline: 5px; gap: 4px; }
 .input-bar button { border-radius: 9px; }

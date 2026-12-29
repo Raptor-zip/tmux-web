@@ -260,12 +260,12 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
     };
   };
   useEffect(() => {
-    const button = list.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (!button || !list.current) return;
-    const parent = list.current.getBoundingClientRect(); const child = button.getBoundingClientRect();
-    if (child.left < parent.left) list.current.scrollLeft -= parent.left - child.left;
+    const slot = list.current?.querySelector('[aria-selected="true"]')?.closest('.desktop-slot');
+    if (!slot || !list.current) return;
+    const parent = list.current.getBoundingClientRect(); const child = slot.getBoundingClientRect();
+    if (child.width > parent.width || child.left < parent.left) list.current.scrollLeft -= parent.left - child.left;
     else if (child.right > parent.right) list.current.scrollLeft += child.right - parent.right;
-  }, [state.activeId]);
+  }, [state.activeId, phoneHead]);
   // tw.altKeys がオフなら、ワークスペースの Alt+Shift 操作も奪わず端末へ渡す
   const [altKeys] = useAltKeys();
   useEffect(() => {
@@ -326,6 +326,14 @@ function SyncedDesktops({ connection }: { connection: ReturnType<typeof useTmuxS
             {desktop.id === state.activeId && <span data-glass-highlight="" aria-hidden="true" />}
             <span className="desktop-number">{index + 1}</span><span>{desktop.name}</span>
           </button>
+          {!phoneHead && desktop.id === state.activeId && (
+            <button className="bar-btn desktop-tab-menu" aria-label={`${desktop.name} のワークスペース操作`}
+              title="ワークスペースの操作" aria-haspopup="menu" aria-expanded={tabMenu?.id === desktop.id}
+              onClick={e => {
+                const box = e.currentTarget.getBoundingClientRect();
+                setTabMenu({ id: desktop.id, x: box.left, y: box.bottom });
+              }}><Icon name="more" /></button>
+          )}
         </div>)}
       </div>
       <button className="desktop-add" aria-label="新しいワークスペース" title={altKeys ? '新しいワークスペース (Alt+Shift+N)' : '新しいワークスペース'} onClick={create}><Icon name="plus-square" /></button>

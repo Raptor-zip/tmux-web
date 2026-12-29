@@ -77,7 +77,7 @@ import {
   visibleTabOrder,
   type LayoutNode,
 } from './layout';
-import { buildWindowViews, paneCommand, type WindowView } from './windows';
+import { buildWindowViews, distinguishTitles, paneCommand, type WindowView } from './windows';
 import { nextWaiting, STATUS_ORDER } from './status';
 import type { Pane, TmuxWindow } from './types';
 
@@ -1511,10 +1511,19 @@ export default function App({ workspaceId, workspaceName, active, connection, de
       const view = win ? views.get(win.id) : undefined;
       const title = view?.project || tab.sessionName || '端末';
       const task = view?.primary || tab.windowName || '端末';
-      return { title, task, device: deviceText, kind: view?.status.kind ?? 'idle', remote, search: [view?.project, view?.primary, tab.sessionName, device?.name].join(' ') };
+      return { title, task, where: view?.where, device: deviceText, kind: view?.status.kind ?? 'idle', remote, search: [view?.project, view?.primary, tab.sessionName, device?.name].join(' ') };
     };
     return leaves.map(leaf => {
-      const tabsInLeaf = leaf.tabs.map(tab => ({ id: tab.id, active: tab.id === leaf.activeId, ...describe(tab) }));
+      const described = leaf.tabs.map(tab => ({ id: tab.id, active: tab.id === leaf.activeId, ...describe(tab) }));
+      const marks = distinguishTitles(described.map(tab => ({
+        key: tab.id,
+        title: JSON.stringify([tab.title, tab.task]),
+        hints: [tab.where, tab.device],
+      })));
+      const tabsInLeaf = described.map(tab => {
+        const mark = marks.get(tab.id);
+        return mark ? { ...tab, task: `${tab.task} · ${mark}`, search: `${tab.search} ${mark}` } : tab;
+      });
       return {
         leafId: leaf.id,
         name: tabsInLeaf.find(t => t.active)?.title ?? tabsInLeaf[0]?.title ?? '',
